@@ -333,7 +333,11 @@ enum Endpoint {
         case .profiles:
             return "/api/profiles"
         case .switchProfile:
-            return "/api/profile/switch"
+            // HERMEX-FORK 4.4.8: сервер принимает смену активного профиля на
+            // POST /api/profiles/active с телом {"name": …} (dashboard 0.23.x).
+            // Прежний /api/profile/switch отдавал 404, поэтому переключение
+            // молча не работало (скриншот «не работает смена профиля»).
+            return "/api/profiles/active"
         case .createProfile:
             return "/api/profile/create"
         case .providers:
@@ -448,13 +452,19 @@ enum Endpoint {
     var queryItems: [URLQueryItem] {
         switch self {
         case let .sessions(includeArchived, archivedLimit):
-            // Opt-in (issue #17): the server's default response excludes archived
-            // rows, so the main list request stays byte-identical when off.
-            // `archived_limit` only means something alongside `include_archived=1`
-            // (`_query_positive_int` in upstream routes.py), so it is only sent then.
-            guard includeArchived else { return [] }
+            // HERMEX-FORK 4.4.8: без параметров сервер отдаёт 20 самых свежих
+            // сессий, а cron-сессии новее человеческих — после входа список
+            // выглядел пустым («No sessions yet») при 1905 сессиях в базе
+            // (из них 503 не-cron). Просим максимум страницы (сервер принимает
+            // limit ≤ 100; 120 уже 422) и исключаем cron.
+            // `archived_limit` только вместе с `include_archived=1`.
+            var items = [
+                URLQueryItem(name: "limit", value: "100"),
+                URLQueryItem(name: "exclude_sources", value: "cron")
+            ]
+            guard includeArchived else { return items }
 
-            var items = [URLQueryItem(name: "include_archived", value: "1")]
+            items.append(URLQueryItem(name: "include_archived", value: "1"))
             if let archivedLimit {
                 items.append(URLQueryItem(name: "archived_limit", value: "\(archivedLimit)"))
             }

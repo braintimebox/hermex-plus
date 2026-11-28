@@ -1128,7 +1128,7 @@ enum KanbanCompatibilityValidator {
         guard let board = boards.first(where: { normalized($0.slug) == selectedBoardSlug }) else {
             throw KanbanContractViolation.missingBoardIdentity
         }
-        guard snapshot.changed == true, let columns = snapshot.columns, !columns.isEmpty else {
+        guard snapshot.changed != false, let columns = snapshot.columns, !columns.isEmpty else {
             throw KanbanContractViolation.missingBoardSnapshot
         }
 

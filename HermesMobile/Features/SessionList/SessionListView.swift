@@ -40,6 +40,11 @@ struct SessionListView: View {
     @State private var botsScope: BotInbox.Scope = .bots
     /// The 4 × 3 workspace launcher's tiles, per server. Built on first appearance
     /// because it needs the active server URL.
+    ///
+    /// HERMEX-FORK 4.4.8: сама сетка показывается только при включённом тумблере
+    /// (`SectionVisibilitySettings.launcherKey`, по умолчанию false) — иначе
+    /// двенадцать пустых плиток «Add» занимали первый экран.
+    @AppStorage(SectionVisibilitySettings.launcherKey) private var showsLauncherSection = false
     @State private var launcherStore: LauncherStore?
     /// Set while the "add an existing object" picker is open, with the slot to fill.
     @State private var launcherAddSlot: LauncherAddSlot?
@@ -826,7 +831,7 @@ struct SessionListView: View {
             header
                 .sessionsTopChromeListRow()
 
-            if let launcherStore, !isSearchingSessions {
+            if showsLauncherSection, let launcherStore, !isSearchingSessions {
                 WorkspaceLauncherView(
                     store: launcherStore,
                     onOpen: openLauncherItem,

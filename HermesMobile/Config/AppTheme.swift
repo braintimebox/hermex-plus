@@ -332,6 +332,15 @@ enum SectionVisibilitySettings {
     static let projectsKey = "sectionVisibility.projects"
     static let chatFilesKey = "sectionVisibility.chatFiles"
     static let chatGitKey = "sectionVisibility.chatGit"
+    static let launcherKey = "sectionVisibility.launcher"
+
+    /// HERMEX-FORK 4.4.8: Launcher (сетка 4×3) — opt-in и по умолчанию СКРЫТ.
+    /// Пустые слоты «Add» занимали первый экран и читались как «тут ничего нет»;
+    /// владелец просил включать сетку осознанно. Остальные секции остаются
+    /// visible-by-default (см. `isVisible`), поэтому у launcher отдельный геттер.
+    static func isLauncherVisible(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: launcherKey) as? Bool ?? false
+    }
 
     /// Every entry defaults to visible, so an install that predates these toggles
     /// looks exactly as it did before.
