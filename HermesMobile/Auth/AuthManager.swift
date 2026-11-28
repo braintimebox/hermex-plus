@@ -106,25 +106,24 @@ final class AuthManager {
     }
 
     private func testConnection(client: any AuthAPIClient) async throws -> AuthProvidersResponse {
-        // HERMEX-FORK 4.4.21: WebUI закрывает авторизацией не только провайдеров,
-        // но и /api/health (401 «Authentication required»). Проверка падала на
-        // первом же шаге, и до появления поля пароля дело не доходило. 401/404 на
-        // health — это не «сервер недоступен»: доступность подтвердит auth/status.
+        // HERMEX-FORK 4.4.22: WebUI закрывает авторизацией и /api/health, и
+        // /api/auth/providers. APIClient превращает ЛЮБОЙ 401 в
+        // `APIError.unauthorized` (без тела), поэтому ловить `.http(401, …)`
+        // бесполезно — проверка падала на health, и до поля пароля дело не
+        // доходило. 401/404 здесь означает «сервер закрыт», а не «недоступен»:
+        // доступность и наличие пароля подтверждает публичный /api/auth/status.
         do {
             let health = try await client.health()
             guard health.status == "ok" else {
                 throw APIError.http(statusCode: 200, body: "Unexpected health status.")
             }
-        } catch APIError.http(let statusCode, _) where statusCode == 401 || statusCode == 404 {
+        } catch let error where Self.isServerAuthClosed(error) {
             // Закрытый health — ожидаемо для WebUI; идём дальше.
         }
 
         do {
             return try await client.authProviders()
-        } catch APIError.http(let statusCode, _) where statusCode == 401 || statusCode == 404 {
-            // HERMEX-FORK 4.4.20: провайдеры тоже закрыты (401). Провайдеров
-            // считали отсутствующими → поле пароля не появлялось. Публичный
-            // /api/auth/status сообщает password_auth_enabled — по нему решаем.
+        } catch let error where Self.isServerAuthClosed(error) {
             if let api = client as? APIClient,
                let status = try? await api.authStatus(),
                status.passwordAuthEnabled == true {
@@ -132,8 +131,16 @@ final class AuthManager {
                     AuthProviderInfo(name: "basic", displayName: "Password", supportsPassword: true)
                 ])
             }
-            throw APIError.http(statusCode: statusCode, body: nil)
+            throw error
         }
+    }
+
+    /// Сервер ответил «нужна авторизация» (401 в виде `unauthorized`), либо
+    /// маршрута нет (404). В обоих случаях это не отказ в соединении.
+    private static func isServerAuthClosed(_ error: Error) -> Bool {
+        if case APIError.unauthorized = error { return true }
+        if case APIError.http(let statusCode, _) = error, statusCode == 404 { return true }
+        return false
     }
 
     /// Resolves the dashboard credentials for a server. A typed username/password
