@@ -12,6 +12,9 @@ enum Endpoint {
     case sessionsPage(offset: Int)
     case sessionsSearch(query: String, content: Bool, depth: Int)
     case session(id: String, includeMessages: Bool, messageLimit: Int?, messageBefore: Int?, expandRenderable: Bool = false)
+    /// HERMEX-FORK 4.4.19: история глазами dashboard (/api/sessions/{id}/messages).
+    /// Нужен как запасной путь: WebUI отдаёт историю через /api/session?session_id=.
+    case sessionMessagesDashboard(id: String, limit: Int?)
     case sessionStatus(id: String)
     case importCLISession
     case newSession
@@ -96,6 +99,7 @@ enum Endpoint {
     case setPersonality
     case profiles
     case switchProfile
+    case switchProfileWebUI
     case createProfile
     case providers
     /// `GET /api/provider/quota` — subscription limits or credits for one
@@ -181,6 +185,8 @@ enum Endpoint {
             return "/api/sessions"
         case .sessionsSearch:
             return "/api/sessions/search"
+        case .sessionMessagesDashboard:
+            return "/api/sessions"
         case .session:
             return "/api/session"
         case .sessionStatus:
@@ -344,6 +350,11 @@ enum Endpoint {
             // Прежний /api/profile/switch отдавал 404, поэтому переключение
             // молча не работало (скриншот «не работает смена профиля»).
             return "/api/profiles/active"
+        case .switchProfileWebUI:
+            // HERMEX-FORK 4.4.19: WebUI переключает профиль на POST /api/profile/switch
+            // с телом {"name": …} и ставит подписанную cookie hermes_profile.
+            // Без этого /api/session отвечает 409 session_profile_mismatch.
+            return "/api/profile/switch"
         case .createProfile:
             return "/api/profile/create"
         case .providers:
@@ -473,7 +484,12 @@ enum Endpoint {
                 // 4.4.12: свежие сверху. Без order сервер сортирует по created,
                 // и недавно продолженная старая сессия уезжала вниз.
                 URLQueryItem(name: "order", value: "recent"),
-                URLQueryItem(name: "exclude_sources", value: "cron")
+                URLQueryItem(name: "exclude_sources", value: "cron"),
+                // 4.4.19: WebUI (:8787) отдаёт сессии только активного профиля,
+                // а он бывает не тем, где лежит переписка (у нас активен `coder`,
+                // сессии — в `default`): список приходил пустым. all_profiles=1
+                // просит все профили хоста; дашборд параметр игнорирует.
+                URLQueryItem(name: "all_profiles", value: "1")
             ]
             guard includeArchived else { return items }
 
@@ -488,7 +504,10 @@ enum Endpoint {
             var items = [
                 URLQueryItem(name: "limit", value: "100"),
                 URLQueryItem(name: "order", value: "recent"),
-                URLQueryItem(name: "exclude_sources", value: "cron")
+                URLQueryItem(name: "exclude_sources", value: "cron"),
+                // Та же выборка, что у первой страницы: иначе профили разъедутся
+                // и offset будет считаться по другому набору строк.
+                URLQueryItem(name: "all_profiles", value: "1")
             ]
             if offset > 0 {
                 items.append(URLQueryItem(name: "offset", value: "\(offset)"))
@@ -500,35 +519,28 @@ enum Endpoint {
                 URLQueryItem(name: "content", value: content ? "1" : "0"),
                 URLQueryItem(name: "depth", value: "\(depth)")
             ]
-        case let .session(_, includeMessages, messageLimit, _, expandRenderable):
-            // HERMEX-FORK 4.4.11: id уходит в ПУТИ (/api/sessions/{id}/messages),
-            // поэтому session_id здесь не нужен. Сервер принимает limit/offset, а
-            // не msg_limit/msg_before; `messages` он тоже не понимает — «без
-            // сообщений» выражается limit=0.
-            // `expand_renderable` остаётся (upstream #3790): старые серверы его
-            // игнорируют, тест на него есть.
-            // HERMEX-FORK 4.4.14: сервер отдаёт историю с начала (order=oldest) —
-            // из-за этого чат открывался «посередине»: приходили ПЕРВЫЕ N
-            // сообщений вместо последних. Допустимые значения: oldest, latest.
-            var items: [URLQueryItem] = [URLQueryItem(name: "order", value: "latest")]
+        case let .session(id, includeMessages, messageLimit, messageBefore, expandRenderable):
+            // HERMEX-FORK 4.4.19: история — родной путь WebUI (/api/session?session_id=…).
+            // Дашборд отвечает на него 404, поэтому APIClient.session при 404
+            // повторяет запрос к /api/sessions/{id}/messages (.sessionMessagesDashboard).
+            var items = [URLQueryItem(name: "session_id", value: id)]
             if includeMessages, let messageLimit {
                 items.append(URLQueryItem(name: "limit", value: "\(messageLimit)"))
             } else if !includeMessages {
                 items.append(URLQueryItem(name: "limit", value: "0"))
             }
+            if let messageBefore {
+                items.append(URLQueryItem(name: "msg_before", value: "\(messageBefore)"))
+            }
             if expandRenderable {
                 items.append(URLQueryItem(name: "expand_renderable", value: "1"))
             }
             return items
-        case let .sessionStatus(id):
-            return [URLQueryItem(name: "session_id", value: id)]
-        case let .chatStream(streamID),
-            let .chatCancel(streamID),
-            let .chatStreamStatus(streamID):
-            return [URLQueryItem(name: "stream_id", value: streamID)]
-        case let .sessionYolo(sessionID):
-            guard let sessionID else { return [] }
-            return [URLQueryItem(name: "session_id", value: sessionID)]
+        case let .sessionMessagesDashboard(_, limit):
+            // Дашборд отдаёт историю с НАЧАЛА (order=oldest) — просим последние.
+            var items = [URLQueryItem(name: "order", value: "latest")]
+            if let limit { items.append(URLQueryItem(name: "limit", value: "\(limit)")) }
+            return items
         case let .exportSession(sessionID, format):
             return [
                 URLQueryItem(name: "session_id", value: sessionID),
@@ -679,10 +691,11 @@ enum Endpoint {
             url = kanbanTaskURL(relativeTo: baseURL, cardID: request.cardID, suffix: "/block")
         case let .kanbanUnblockCard(request):
             url = kanbanTaskURL(relativeTo: baseURL, cardID: request.cardID, suffix: "/unblock")
-        case let .session(id, _, _, _, _):
-            // HERMEX-FORK 4.4.11: сервер 0.23.x не имеет /api/session (404 → экран
-            // «Could Not Load Messages»). Сообщения отдаёт
-            // GET /api/sessions/{id}/messages; id обязан быть в ПУТИ.
+        case .session:
+            // Родной путь WebUI: /api/session?session_id=… (id идёт в query).
+            url = baseURL.appending(path: "api/session")
+        case let .sessionMessagesDashboard(id, _):
+            // Запасной путь дашборда: id обязан быть в ПУТИ.
             let encodedID = id.addingPercentEncoding(withAllowedCharacters: Self.pathSegmentAllowed) ?? id
             url = baseURL.appending(path: "api/sessions/\(encodedID)/messages")
         default:

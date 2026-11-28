@@ -39,21 +39,45 @@ extension APIClient {
         messageBefore: Int? = nil,
         expandRenderable: Bool = false
     ) async throws -> SessionResponse {
-        // HERMEX-FORK 4.4.11: сервер 0.23.x отвечает 404 на /api/session и отдаёт
-        // сообщения как {session_id, profile, messages:[…]} на
-        // /api/sessions/{id}/messages. Сначала пробуем привычную обёртку
-        // {"session": …}, затем читаем плоский ответ как SessionDetail — в нём
-        // нет title/model, но есть sessionId и messages (все поля optional).
-        let data = try await sendData(
-            endpoint: .session(
-                id: id,
-                includeMessages: includeMessages,
-                messageLimit: messageLimit,
-                messageBefore: messageBefore,
-                expandRenderable: expandRenderable
-            ),
-            method: "GET"
-        )
+        // HERMEX-FORK 4.4.19: история — родной путь WebUI (/api/session?session_id=…).
+        // Дашборд на него отвечает 404, тогда повторяем запрос по его маршруту
+        // /api/sessions/{id}/messages (плоский ответ {session_id, messages:[…]}).
+        let data: Data
+        do {
+            data = try await sendData(
+                endpoint: .session(
+                    id: id,
+                    includeMessages: includeMessages,
+                    messageLimit: messageLimit,
+                    messageBefore: messageBefore,
+                    expandRenderable: expandRenderable
+                ),
+                method: "GET"
+            )
+        } catch APIError.http(let statusCode, let body) where statusCode == 409 {
+            // 4.4.19: WebUI отвечает 409 session_profile_mismatch, когда сессия
+            // лежит в другом профиле (активен `coder`, переписка — в `default`).
+            // В теле есть имя нужного профиля: переключаемся и повторяем запрос.
+            guard let profile = Self.profileFromMismatch(body) else {
+                throw APIError.http(statusCode: statusCode, body: body)
+            }
+            try await switchProfile(name: profile)
+            data = try await sendData(
+                endpoint: .session(
+                    id: id,
+                    includeMessages: includeMessages,
+                    messageLimit: messageLimit,
+                    messageBefore: messageBefore,
+                    expandRenderable: expandRenderable
+                ),
+                method: "GET"
+            )
+        } catch APIError.http(let statusCode, _) where statusCode == 404 {
+            data = try await sendData(
+                endpoint: .sessionMessagesDashboard(id: id, limit: messageLimit),
+                method: "GET"
+            )
+        }
 
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -287,4 +311,15 @@ private struct MoveSessionRequest: Encodable {
 private struct SessionYoloRequest: Encodable {
     let sessionId: String
     let enabled: Bool
+}
+
+private extension APIClient {
+    /// Достаёт имя профиля из тела ответа 409 (`{"profile": "default", …}`).
+    static func profileFromMismatch(_ body: String?) -> String? {
+        guard let body,
+              let data = body.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        return object["profile"] as? String
+    }
 }

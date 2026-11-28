@@ -105,11 +105,20 @@ extension APIClient {
     }
 
     func switchProfile(name: String) async throws -> ProfileSwitchResponse {
-        try await send(
-            endpoint: .switchProfile,
-            method: "POST",
-            body: ProfileSwitchRequest(name: name)
-        )
+        do {
+            return try await send(
+                endpoint: .switchProfile,
+                method: "POST",
+                body: ProfileSwitchRequest(name: name)
+            )
+        } catch APIError.http(let statusCode, _) where statusCode == 404 || statusCode == 405 {
+            // 4.4.19: WebUI держит переключение на /api/profile/switch.
+            return try await send(
+                endpoint: .switchProfileWebUI,
+                method: "POST",
+                body: ProfileSwitchRequest(name: name)
+            )
+        }
     }
 
     /// Creates a new profile (`POST /api/profile/create`), mirroring the webui's
