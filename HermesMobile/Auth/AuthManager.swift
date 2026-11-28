@@ -106,20 +106,25 @@ final class AuthManager {
     }
 
     private func testConnection(client: any AuthAPIClient) async throws -> AuthProvidersResponse {
-        let health = try await client.health()
-        guard health.status == "ok" else {
-            throw APIError.http(statusCode: 200, body: "Unexpected health status.")
+        // HERMEX-FORK 4.4.21: WebUI закрывает авторизацией не только провайдеров,
+        // но и /api/health (401 «Authentication required»). Проверка падала на
+        // первом же шаге, и до появления поля пароля дело не доходило. 401/404 на
+        // health — это не «сервер недоступен»: доступность подтвердит auth/status.
+        do {
+            let health = try await client.health()
+            guard health.status == "ok" else {
+                throw APIError.http(statusCode: 200, body: "Unexpected health status.")
+            }
+        } catch APIError.http(let statusCode, _) where statusCode == 401 || statusCode == 404 {
+            // Закрытый health — ожидаемо для WebUI; идём дальше.
         }
 
         do {
             return try await client.authProviders()
         } catch APIError.http(let statusCode, _) where statusCode == 401 || statusCode == 404 {
-            // HERMEX-FORK 4.4.20: WebUI (Nesquena) закрывает /api/auth/providers
-            // авторизацией — отвечает 401 «Authentication required». Провайдеры
-            // считались отсутствующими, поэтому в Connect не появлялось поле
-            // пароля, а нажатие Connect падало с «The password was rejected».
-            // /api/auth/status публичен и сообщает password_auth_enabled —
-            // по нему и решаем, спрашивать ли пароль.
+            // HERMEX-FORK 4.4.20: провайдеры тоже закрыты (401). Провайдеров
+            // считали отсутствующими → поле пароля не появлялось. Публичный
+            // /api/auth/status сообщает password_auth_enabled — по нему решаем.
             if let api = client as? APIClient,
                let status = try? await api.authStatus(),
                status.passwordAuthEnabled == true {
