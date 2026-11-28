@@ -353,7 +353,10 @@ enum Endpoint {
         case .insights:
             return "/api/insights"
         case .crons:
-            return "/api/crons"
+            // HERMEX-FORK 4.4.10: сервер держит cron-задачи на /api/cron/jobs
+            // (единственное число), старый /api/crons отдавал 404 — экран Tasks
+            // показывал «Could Not Load Tasks».
+            return "/api/cron/jobs"
         case .cronCreate:
             return "/api/crons/create"
         case .cronUpdate:
@@ -373,7 +376,8 @@ enum Endpoint {
         case .cronOutput:
             return "/api/crons/output"
         case .cronDeliveryOptions:
-            return "/api/crons/delivery-options"
+            // Сервер: /api/cron/delivery-targets (200); старый путь давал 404.
+            return "/api/cron/delivery-targets"
         case .cronRecent:
             return "/api/crons/recent"
         case .kanbanConfig:

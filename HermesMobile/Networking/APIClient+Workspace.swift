@@ -2,7 +2,8 @@ import Foundation
 
 extension APIClient {
     func workspaces() async throws -> WorkspacesResponse {
-        try await send(endpoint: .workspaces, method: "GET")
+        // 4.4.10: /api/workspaces нет у сервера 0.23.x — пустой список.
+        try await sendOrEmpty(endpoint: .workspaces, method: "GET")
     }
 
     func workspaceSuggestions(prefix: String) async throws -> WorkspaceSuggestionsResponse {

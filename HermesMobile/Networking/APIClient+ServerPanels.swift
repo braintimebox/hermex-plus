@@ -183,7 +183,10 @@ extension APIClient {
     }
 
     func insights(days: Int) async throws -> InsightsResponse {
-        try await send(endpoint: .insights(days: days), method: "GET")
+        // 4.4.10: /api/insights у сервера 0.23.x нет. Экран Usage показывал
+        // «Server insights failed»; пустой ответ включает локальный fallback
+        // без предупреждения.
+        try await sendOrEmpty(endpoint: .insights(days: days), method: "GET")
     }
 }
 

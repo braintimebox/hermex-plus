@@ -2,7 +2,25 @@ import Foundation
 
 extension APIClient {
     func crons() async throws -> CronJobsResponse {
-        try await send(endpoint: .crons, method: "GET")
+        // HERMEX-FORK 4.4.10: сервер отдаёт голый МАССИВ задач на /api/cron/jobs,
+        // а не объект {"jobs": [...]}. Плюс на серверах без cron-API ответ 404 —
+        // это «задач нет», а не сбой экрана Tasks.
+        let data: Data
+        do {
+            data = try await sendData(endpoint: .crons, method: "GET")
+        } catch APIError.http(let statusCode, _) where statusCode == 404 || statusCode == 405 || statusCode == 501 {
+            return CronJobsResponse(jobs: [])
+        }
+
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        if let wrapped = try? decoder.decode(CronJobsResponse.self, from: data) {
+            return wrapped
+        }
+        if let list = try? decoder.decode([CronJob].self, from: data) {
+            return CronJobsResponse(jobs: list)
+        }
+        return CronJobsResponse(jobs: [])
     }
 
     func createCron(
@@ -70,7 +88,9 @@ extension APIClient {
     /// Each job's most recent completion. Unordered on the wire; see
     /// `CronRecentCompletionsResponse.completions`.
     func cronRecent() async throws -> CronRecentCompletionsResponse {
-        try await send(endpoint: .cronRecent, method: "GET")
+        // 4.4.10: на сервере 0.23.x пути /api/crons/recent нет (есть только
+        // /api/cron/jobs) — «нет данных» вместо ошибки на экране Tasks.
+        try await sendOrEmpty(endpoint: .cronRecent, method: "GET")
     }
 
     func deleteCron(jobID: String) async throws -> CronMutationResponse {
@@ -106,7 +126,9 @@ extension APIClient {
     }
 
     func cronStatus(jobID: String? = nil) async throws -> CronStatusResponse {
-        try await send(endpoint: .cronStatus(jobID: jobID), method: "GET")
+        // 4.4.10: /api/crons/status на сервере отсутствует — пустой статус
+        // означает «ничего не выполняется», а не сбой.
+        try await sendOrEmpty(endpoint: .cronStatus(jobID: jobID), method: "GET")
     }
 
     func cronOutput(jobID: String, limit: Int? = 5) async throws -> CronOutputResponse {
