@@ -1,3 +1,18 @@
+## 4.4.11 — чат открывается
+
+- **«Could Not Load Messages» при открытии сессии.** Приложение звало
+  `/api/session?session_id=…`, а сервер 0.23.x такого пути не имеет
+  (404). Сообщения отдаёт `GET /api/sessions/{id}/messages`, где id стоит
+  в ПУТИ. Путь исправлен, параметры приведены к серверным
+  (`limit` вместо `msg_limit`, без `session_id`/`messages`).
+- Ответ читается в двух формах: привычная `{"session": …}` и плоская
+  `{session_id, profile, messages:[…]}` — вторая декодируется как
+  `SessionDetail` (все поля optional).
+- **Убраны дубли query-параметров.** В 4.4.9 параметры накладывались
+  дважды, и сервер получал `limit=100&exclude_sources=cron&limit=100&
+  exclude_sources=cron`. Теперь применяет только `rawURL`.
+- Тесты `APIClientSessionDetailTests` приведены к новому контракту.
+
 ## 4.4.10 — сессии, Kanban, Tasks и Usage
 
 - **Список сессий: причина в именах полей.** Дашборд 0.23.x отдаёт `id`,
