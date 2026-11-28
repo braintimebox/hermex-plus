@@ -226,6 +226,24 @@ final class MockAuthAPIClient: AuthAPIClient, @unchecked Sendable {
         self.logoutBehavior = logoutBehavior
     }
 
+    /// HERMEX-FORK 4.4.9: тесты заголовков задают провайдеров напрямую — им важен
+    /// ТОЧНЫЙ набор (включая пустой список и `isAlreadySignedIn`), который
+    /// legacy-маппинг из `authStatus` восстановить не может. Без этого init
+    /// `CustomHeaderInjectionTests` не компилировался и `unit-build` краснел.
+    init(
+        authProviders: AuthProvidersResponse,
+        loginResponse: LoginResponse = LoginResponse(ok: true, message: nil, error: nil),
+        logoutBehavior: LogoutBehavior = .succeed
+    ) {
+        self.authProvidersResponse = authProviders
+        self.authStatusResponse = AuthStatusResponse(
+            authEnabled: authProviders.passwordProvider != nil,
+            loggedIn: authProviders.isAlreadySignedIn
+        )
+        self.loginResponse = loginResponse
+        self.logoutBehavior = logoutBehavior
+    }
+
     /// Maps the legacy `authStatus` probe onto the provider model: auth enabled →
     /// a password provider; disabled → none. Keeps the existing test matrix
     /// (`authEnabled: true/false`) meaningful without rewriting every case.
