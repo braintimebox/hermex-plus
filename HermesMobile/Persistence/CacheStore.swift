@@ -474,6 +474,10 @@ private extension SessionSummary {
         isReadOnly = cachedSession.isReadOnly
         matchType = nil
         matchPreview = nil
+        // Кэш не хранит preview/title_source: после холодного старта имя
+        // восстановится из сети, до этого строка покажет «Untitled Session».
+        preview = nil
+        titleSource = nil
     }
 }
 

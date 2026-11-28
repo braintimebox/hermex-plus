@@ -572,6 +572,8 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
         self.isReadOnly = nil
         self.matchType = nil
         self.matchPreview = nil
+        self.preview = nil
+        self.titleSource = nil
     }
 }
 
