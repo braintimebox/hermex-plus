@@ -7,27 +7,62 @@ import UniformTypeIdentifiers
 @testable import HermesMobile
 
 final class APIClientAuthAndErrorTests: APIClientTestCase {
+    /// HERMEX-FORK 4.4.7: `passwordValidationMessage` принимает провайдеров и
+    /// username (4.4.x), а тест продолжал звать удалённую форму
+    /// `(authStatus:password:)` — CI падал на компиляции тестов, не на приложении.
+    private static func providers(passwordEnabled: Bool) -> AuthProvidersResponse {
+        AuthProvidersResponse(
+            providers: passwordEnabled
+                ? [AuthProviderInfo(name: "basic", displayName: nil, supportsPassword: true)]
+                : []
+        )
+    }
+
     func testOnboardingPasswordValidationOnlyRequiresKnownAuthEnabledPassword() {
+        let withPassword = Self.providers(passwordEnabled: true)
+
+        // Пустой username — своё сообщение, до проверки пароля.
         XCTAssertEqual(
             OnboardingViewModel.passwordValidationMessage(
-                authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false),
+                providers: withPassword,
+                username: " \n ",
+                password: "secret"
+            ),
+            OnboardingViewModel.emptyUsernameMessage
+        )
+        // Пробельный пароль при известном password-провайдере — требуется пароль.
+        XCTAssertEqual(
+            OnboardingViewModel.passwordValidationMessage(
+                providers: withPassword,
+                username: "oleksandr",
                 password: " \n "
             ),
             OnboardingViewModel.emptyPasswordMessage
         )
+        // Полные креды — ошибки нет.
         XCTAssertNil(
             OnboardingViewModel.passwordValidationMessage(
-                authStatus: AuthStatusResponse(authEnabled: true, loggedIn: false),
+                providers: withPassword,
+                username: "oleksandr",
                 password: "secret"
             )
         )
+        // Сервер без password-провайдера: пароль не требуется даже пустой.
         XCTAssertNil(
             OnboardingViewModel.passwordValidationMessage(
-                authStatus: AuthStatusResponse(authEnabled: false, loggedIn: false),
+                providers: Self.providers(passwordEnabled: false),
+                username: "",
                 password: ""
             )
         )
-        XCTAssertNil(OnboardingViewModel.passwordValidationMessage(authStatus: nil, password: ""))
+        // Провайдеры неизвестны (сервер не ответил) — валидация не блокирует.
+        XCTAssertNil(
+            OnboardingViewModel.passwordValidationMessage(
+                providers: nil,
+                username: "",
+                password: ""
+            )
+        )
     }
 
     @MainActor
