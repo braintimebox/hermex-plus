@@ -33,7 +33,12 @@ extension APIClient {
         messageBefore: Int? = nil,
         expandRenderable: Bool = false
     ) async throws -> SessionResponse {
-        try await send(
+        // HERMEX-FORK 4.4.11: сервер 0.23.x отвечает 404 на /api/session и отдаёт
+        // сообщения как {session_id, profile, messages:[…]} на
+        // /api/sessions/{id}/messages. Сначала пробуем привычную обёртку
+        // {"session": …}, затем читаем плоский ответ как SessionDetail — в нём
+        // нет title/model, но есть sessionId и messages (все поля optional).
+        let data = try await sendData(
             endpoint: .session(
                 id: id,
                 includeMessages: includeMessages,
@@ -43,6 +48,18 @@ extension APIClient {
             ),
             method: "GET"
         )
+
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        if let wrapped = try? decoder.decode(SessionResponse.self, from: data),
+           wrapped.session != nil {
+            return wrapped
+        }
+        if let detail = try? decoder.decode(SessionDetail.self, from: data) {
+            return SessionResponse(session: detail)
+        }
+        // Пустой/неожиданный ответ: пустая сессия лучше модального окна с ошибкой.
+        return SessionResponse(session: nil)
     }
 
     func sessionStatus(id: String) async throws -> SessionStatusResponse {

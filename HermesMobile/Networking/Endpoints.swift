@@ -479,27 +479,22 @@ enum Endpoint {
                 URLQueryItem(name: "content", value: content ? "1" : "0"),
                 URLQueryItem(name: "depth", value: "\(depth)")
             ]
-        case let .session(id, includeMessages, messageLimit, messageBefore, expandRenderable):
-            var items = [
-                URLQueryItem(name: "session_id", value: id),
-                URLQueryItem(name: "messages", value: includeMessages ? "1" : "0")
-            ]
-
-            if let messageLimit {
-                items.append(URLQueryItem(name: "msg_limit", value: "\(messageLimit)"))
+        case let .session(_, includeMessages, messageLimit, _, expandRenderable):
+            // HERMEX-FORK 4.4.11: id уходит в ПУТИ (/api/sessions/{id}/messages),
+            // поэтому session_id здесь не нужен. Сервер принимает limit/offset, а
+            // не msg_limit/msg_before; `messages` он тоже не понимает — «без
+            // сообщений» выражается limit=0.
+            // `expand_renderable` остаётся (upstream #3790): старые серверы его
+            // игнорируют, тест на него есть.
+            var items: [URLQueryItem] = []
+            if includeMessages, let messageLimit {
+                items.append(URLQueryItem(name: "limit", value: "\(messageLimit)"))
+            } else if !includeMessages {
+                items.append(URLQueryItem(name: "limit", value: "0"))
             }
-
-            if let messageBefore {
-                items.append(URLQueryItem(name: "msg_before", value: "\(messageBefore)"))
-            }
-
-            // Opt-in (upstream #3790): on cold load only, ask the server to widen the
-            // window until it holds ~msg_limit *renderable* rows so tool-heavy sessions
-            // don't open showing 1–2 bubbles. Omitted when false; older servers ignore it.
             if expandRenderable {
                 items.append(URLQueryItem(name: "expand_renderable", value: "1"))
             }
-
             return items
         case let .sessionStatus(id):
             return [URLQueryItem(name: "session_id", value: id)]
@@ -627,19 +622,11 @@ enum Endpoint {
         }
     }
 
-    /// HERMEX-FORK 4.4.9: query-параметры эндпоинта раньше НИКОГДА не попадали в
-    /// URL — `APIClient` строил запрос как `endpoint.url(relativeTo:)`, а
-    /// `queryItems` не применялись ни в одном месте. Из-за этого `/api/sessions`
-    /// уходил без `limit`/`exclude_sources` (сервер отдавал 20 cron-сессий →
-    /// пустой список), а `include_archived` не работал вовсе.
+    /// 4.4.11: query-параметры применяет САМ `rawURL` (в его конце), поэтому здесь
+    /// только делегирование. В 4.4.9 здесь было второе наложение — сервер получал
+    /// дубли (`limit=100&limit=100`), а диагностика уводила в ложную сторону.
     func url(relativeTo baseURL: URL) -> URL {
-        let base = rawURL(relativeTo: baseURL)
-        let items = queryItems
-        guard !items.isEmpty,
-              var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
-        else { return base }
-        components.queryItems = (components.queryItems ?? []) + items
-        return components.url ?? base
+        rawURL(relativeTo: baseURL)
     }
 
     private func rawURL(relativeTo baseURL: URL) -> URL {
@@ -665,6 +652,12 @@ enum Endpoint {
             url = kanbanTaskURL(relativeTo: baseURL, cardID: request.cardID, suffix: "/block")
         case let .kanbanUnblockCard(request):
             url = kanbanTaskURL(relativeTo: baseURL, cardID: request.cardID, suffix: "/unblock")
+        case let .session(id, _, _, _, _):
+            // HERMEX-FORK 4.4.11: сервер 0.23.x не имеет /api/session (404 → экран
+            // «Could Not Load Messages»). Сообщения отдаёт
+            // GET /api/sessions/{id}/messages; id обязан быть в ПУТИ.
+            let encodedID = id.addingPercentEncoding(withAllowedCharacters: Self.pathSegmentAllowed) ?? id
+            url = baseURL.appending(path: "api/sessions/\(encodedID)/messages")
         default:
             // Kanban is a dashboard plugin, mounted under `<host>/dash/api/plugins/kanban`,
             // and the dashboard's password login lives under `<host>/dash/auth/password-login`.
