@@ -1,19 +1,34 @@
 import Foundation
 
 extension APIClient {
+    /// HERMEX-FORK 4.4.6: сервер может не иметь маршрута (404/405/501) — для
+    /// НЕОБЯЗАТЕЛЬНЫХ панелей (проекты, модели, настройки, проверка обновлений,
+    /// команды) это не ошибка, а «фича недоступна». Возвращаем пустой объект,
+    /// чтобы экран не показывал «server endpoint was not found» вместо данных.
+    /// Все поля этих ответов — optional, поэтому `{}` декодируется безопасно.
+    func sendOrEmpty<T: Decodable>(endpoint: Endpoint, method: String) async throws -> T {
+        do {
+            return try await send(endpoint: endpoint, method: method)
+        } catch APIError.http(let statusCode, _) where statusCode == 404 || statusCode == 405 || statusCode == 501 {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            return try decoder.decode(T.self, from: Data("{}".utf8))
+        }
+    }
+
     func models() async throws -> ModelsResponse {
-        try await send(endpoint: .models, method: "GET")
+        try await sendOrEmpty(endpoint: .models, method: "GET")
     }
 
     /// Live (uncached) model list for the active provider. The server resolves
     /// the provider itself when no `provider` param is sent and echoes it back,
     /// so callers can match the result against the cached catalog's groups.
     func modelsLive() async throws -> ModelsLiveResponse {
-        try await send(endpoint: .modelsLive, method: "GET")
+        try await sendOrEmpty(endpoint: .modelsLive, method: "GET")
     }
 
     func commands() async throws -> CommandsResponse {
-        try await send(endpoint: .commands, method: "GET")
+        try await sendOrEmpty(endpoint: .commands, method: "GET")
     }
 
     /// Saves the default model. Pass `provider` whenever the row names its
@@ -107,11 +122,11 @@ extension APIClient {
     }
 
     func providers() async throws -> ProvidersResponse {
-        try await send(endpoint: .providers, method: "GET")
+        try await sendOrEmpty(endpoint: .providers, method: "GET")
     }
 
     func settings() async throws -> SettingsResponse {
-        try await send(endpoint: .settings, method: "GET")
+        try await sendOrEmpty(endpoint: .settings, method: "GET")
     }
 
     /// Writes the single server-synced session-visibility key (#19):
@@ -140,7 +155,7 @@ extension APIClient {
     }
 
     func updatesCheck() async throws -> UpdatesCheckResponse {
-        try await send(endpoint: .updatesCheck, method: "GET")
+        try await sendOrEmpty(endpoint: .updatesCheck, method: "GET")
     }
 
     /// Forces a *live* update check: `POST /api/updates/check` with `{ "force": true }`.

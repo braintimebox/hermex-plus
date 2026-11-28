@@ -2,7 +2,10 @@ import Foundation
 
 extension APIClient {
     func projects() async throws -> ProjectsResponse {
-        try await send(endpoint: .projects, method: "GET")
+        // HERMEX-FORK 4.4.6: сервер без /api/projects (dashboard 0.23.x) не должен
+        // ронять открытие сессии ошибкой «server endpoint was not found» — проекты
+        // необязательны, пустой список означает «проектов нет».
+        try await sendOrEmpty(endpoint: .projects, method: "GET")
     }
 
     func createProject(name: String, color: String?) async throws -> ProjectMutationResponse {
