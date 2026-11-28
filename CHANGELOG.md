@@ -1,3 +1,17 @@
+## 4.4.20 — поле пароля в Connect и вход в WebUI
+
+На экране Connect не было поля пароля, а Connect отвечал «The password was
+rejected». Причин две, обе в коде:
+
+- `testConnection` проверял только `/api/auth/providers`, а WebUI закрывает его
+  авторизацией (401 «Authentication required»). Провайдеры считались
+  отсутствующими → `isPasswordRequired = false` → поле пароля скрыто. Теперь при
+  401/404 читается публичный `/api/auth/status`: `password_auth_enabled: true`
+  означает, что пароль надо спрашивать.
+- `login` шёл на dashboard-путь `/dash/auth/password-login`. WebUI ждёт
+  `POST /api/auth/login` с телом `{"password": …}` (username не нужен, cookie
+  ставится ответом). Теперь сначала WebUI, dashboard — запасной при 404/405.
+
 ## 4.4.19 — приложение говорит на языке WebUI
 
 Дверь переключена: `/api` ведёт на WebUI (`127.0.0.1:8787`), dashboard остался на
