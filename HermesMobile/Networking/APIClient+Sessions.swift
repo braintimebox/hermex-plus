@@ -216,7 +216,9 @@ extension APIClient {
     }
 
     func sessionYolo(sessionID: String) async throws -> SessionYoloResponse {
-        try await send(endpoint: .sessionYolo(sessionID: sessionID), method: "GET")
+        // 4.4.13: /api/session/yolo у сервера 0.23.x нет (404) — экран чата
+        // показывал красную плашку «endpoint was not found». Нет флага = выключен.
+        try await sendOrEmpty(endpoint: .sessionYolo(sessionID: sessionID), method: "GET")
     }
 
     func setSessionYolo(sessionID: String, enabled: Bool) async throws -> SessionYoloResponse {

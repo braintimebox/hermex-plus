@@ -49,7 +49,8 @@ extension APIClient {
     /// model-accurate (mirrors the upstream WebUI composer chip, issue #18);
     /// with no params the server resolves the config default model instead.
     func reasoning(model: String? = nil, provider: String? = nil) async throws -> ReasoningStatusResponse {
-        try await send(endpoint: .reasoning(model: model, provider: provider), method: "GET")
+        // 4.4.13: /api/reasoning у сервера 0.23.x нет — пустой статус, без плашки.
+        try await sendOrEmpty(endpoint: .reasoning(model: model, provider: provider), method: "GET")
     }
 
     func saveReasoningEffort(

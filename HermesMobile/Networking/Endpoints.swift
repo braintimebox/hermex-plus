@@ -270,7 +270,9 @@ enum Endpoint {
         case .workspaceReorder:
             return "/api/workspaces/reorder"
         case .directoryList:
-            return "/api/list"
+                        // 4.4.13: файловый API сервера — /api/files (отдаёт
+            // {path, parent, entries:[{name, path, is_directory}]}). /api/list → 404.
+            return "/api/files"
         // HERMEX-FORK: paths the server already routes (api/routes.py:15451-15472).
         case .fileDelete:
             return "/api/file/delete"
@@ -285,7 +287,7 @@ enum Endpoint {
         case .file:
             return "/api/file"
         case .rawFile:
-            return "/api/file/raw"
+            return "/api/files/read"
         case .media:
             return "/api/media"
         case .gitInfo:
