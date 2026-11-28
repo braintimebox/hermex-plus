@@ -199,7 +199,7 @@ enum ActiveStreamRecoveryState: Equatable {
 @MainActor
 @Observable
 final class ChatViewModel {
-    private static let messagePageLimit = 50
+    private static let messagePageLimit = 500
 
     /// F2: max reasoning characters revealed per cadence tick. Prevents a single
     /// large reasoning block from being flushed as one MainActor layout spike.

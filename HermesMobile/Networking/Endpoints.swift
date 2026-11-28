@@ -507,7 +507,10 @@ enum Endpoint {
             // сообщений» выражается limit=0.
             // `expand_renderable` остаётся (upstream #3790): старые серверы его
             // игнорируют, тест на него есть.
-            var items: [URLQueryItem] = []
+            // HERMEX-FORK 4.4.14: сервер отдаёт историю с начала (order=oldest) —
+            // из-за этого чат открывался «посередине»: приходили ПЕРВЫЕ N
+            // сообщений вместо последних. Допустимые значения: oldest, latest.
+            var items: [URLQueryItem] = [URLQueryItem(name: "order", value: "latest")]
             if includeMessages, let messageLimit {
                 items.append(URLQueryItem(name: "limit", value: "\(messageLimit)"))
             } else if !includeMessages {

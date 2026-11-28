@@ -35,7 +35,7 @@ extension APIClient {
     func session(
         id: String,
         includeMessages: Bool = true,
-        messageLimit: Int? = 50,
+        messageLimit: Int? = 500,
         messageBefore: Int? = nil,
         expandRenderable: Bool = false
     ) async throws -> SessionResponse {
