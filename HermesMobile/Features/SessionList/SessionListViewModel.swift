@@ -255,13 +255,10 @@ final class SessionListViewModel {
         )
     }
 
+    // HERMEX-FORK 4.4.23: подписка держится замыканием с [weak self] и снимается
+    // вместе с экраном; отдельного deinit нет намеренно — он nonisolated и не
+    // может обращаться к MainActor-свойству.
     @discardableResult
-    deinit {
-        if let profileObserver {
-            NotificationCenter.default.removeObserver(profileObserver)
-        }
-    }
-
     func load(modelContext: ModelContext? = nil, animation: Animation? = nil) async -> Bool {
         isLoading = true
         errorMessage = nil
