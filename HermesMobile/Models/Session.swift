@@ -310,6 +310,13 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
         case userMessageCount, hasPendingUserMessage, pendingStartedAt, worktreePath
         case sourceTag, rawSource, sessionSource, sourceLabel
         case parentSessionId, relationshipType, readOnly, isReadOnly, matchType, matchPreview
+        // HERMEX-FORK 4.4.10: дашборд 0.23.x называет поля иначе, чем ждёт эта
+        // модель, и строка сессии выходила «пустой»: `id` вместо `session_id`
+        // (sessionId становился nil) и `last_active` вместо `last_message_at`.
+        // `created_at`/`updated_at` сервер не отдаёт вовсе. Без этих fallback'ов
+        // список после входа оставался пустым даже при 503 сессиях в базе.
+        case id
+        case lastActive
     }
 
     /// Lossy field by field, like `SessionDetail` and `ProjectSummary` already
@@ -325,6 +332,7 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         sessionId = container.decodeLossyStringIfPresent(forKey: .sessionId)
+            ?? container.decodeLossyStringIfPresent(forKey: .id)
         title = container.decodeLossyStringIfPresent(forKey: .title)
         workspace = container.decodeLossyStringIfPresent(forKey: .workspace)
         model = container.decodeLossyStringIfPresent(forKey: .model)
@@ -332,7 +340,9 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
         messageCount = container.decodeLossyIntIfPresent(forKey: .messageCount)
         createdAt = container.decodeLossyDoubleIfPresent(forKey: .createdAt)
         updatedAt = container.decodeLossyDoubleIfPresent(forKey: .updatedAt)
+            ?? container.decodeLossyDoubleIfPresent(forKey: .lastActive)
         lastMessageAt = container.decodeLossyDoubleIfPresent(forKey: .lastMessageAt)
+            ?? container.decodeLossyDoubleIfPresent(forKey: .lastActive)
         pinned = container.decodeLossyBoolIfPresent(forKey: .pinned)
         archived = container.decodeLossyBoolIfPresent(forKey: .archived)
         projectId = container.decodeLossyStringIfPresent(forKey: .projectId)

@@ -1147,9 +1147,11 @@ enum KanbanCompatibilityValidator {
         if configuration.readOnly == true || boardsResponse.readOnly == true || snapshot.readOnly == true {
             warnings.append(.readOnly)
         }
-        if configuration.readOnly == nil || boardsResponse.readOnly == nil || snapshot.readOnly == nil {
-            warnings.append(.writeCapabilityUnavailable)
-        }
+        // HERMEX-FORK 4.4.10: `writeCapabilityUnavailable` здесь давал ложный баннер
+        // «Kanban is available with limited capabilities» на каждом экране: сервер
+        // 0.23.x поля `read_only` не отдаёт вовсе (проверено: ни в /boards, ни в
+        // /board), а отсутствие флага — это «editable», как и в самой модели
+        // KanbanBoard. Ограничение показываем только по явному read_only == true.
 
         for column in columns {
             let status = try nonEmpty(column.name, missing: .missingColumnStatus)
