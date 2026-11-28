@@ -543,7 +543,10 @@ enum Endpoint {
             return [URLQueryItem(name: "session_id", value: sessionID)]
         case let .directoryList(sessionID, path):
             var items = [URLQueryItem(name: "session_id", value: sessionID)]
-            if let path {
+            // 4.4.18: /api/files у сервера принимает только абсолютный путь —
+            // относительный «.» давал 400 Bad Request на каждом открытии панели.
+            // Без path сервер отдаёт домашний каталог.
+            if let path, path.hasPrefix("/") {
                 items.append(URLQueryItem(name: "path", value: path))
             }
             return items

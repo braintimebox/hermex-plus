@@ -130,7 +130,9 @@ extension APIClient {
         modelProvider: String?,
         profile: String?
     ) async throws -> GoalSubmissionResponse {
-        try await send(
+        // 4.4.18: у сервера dashboard нет /api/goal (405 Method Not Allowed), и
+        // баннер всплывал при каждом входе в чат. Возвращаем пустой ответ.
+        try await sendOrEmpty(
             endpoint: .submitGoal,
             method: "POST",
             body: GoalSubmissionRequest(

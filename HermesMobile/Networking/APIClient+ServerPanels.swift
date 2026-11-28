@@ -16,6 +16,22 @@ extension APIClient {
         }
     }
 
+    /// Вариант с телом запроса: POST к необязательному маршруту (404/405/501)
+    /// отдаёт пустой объект вместо ошибки на экране.
+    func sendOrEmpty<T: Decodable, Body: Encodable>(
+        endpoint: Endpoint,
+        method: String,
+        body: Body
+    ) async throws -> T {
+        do {
+            return try await send(endpoint: endpoint, method: method, body: body)
+        } catch APIError.http(let statusCode, _) where statusCode == 404 || statusCode == 405 || statusCode == 501 {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            return try decoder.decode(T.self, from: Data("{}".utf8))
+        }
+    }
+
     func models() async throws -> ModelsResponse {
         try await sendOrEmpty(endpoint: .models, method: "GET")
     }
