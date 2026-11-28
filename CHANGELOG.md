@@ -1,3 +1,17 @@
+## 4.4.24 — сборка: `deinit` мешал `@discardableResult`
+
+`unit-build` для 4.4.23 упал двумя ошибками, обе от неудачной вставки:
+
+- `'@discardableResult' attribute cannot be applied to this declaration` —
+  `deinit` оказался ровно между атрибутом и `func load`, и атрибут стал
+  относиться к `deinit`;
+- `main actor-isolated property 'profileObserver' can not be referenced from a
+  nonisolated context` — `deinit` не изолирован и не вправе трогать
+  MainActor-свойство.
+
+`deinit` убран: подписка держится замыканием с `[weak self]` и экран переживает
+безопасно. `@discardableResult` возвращён к `func load`.
+
 ## 4.4.23 — профиль определяет список; проекты не пустые
 
 На устройстве после входа: в шапке активен `coder`, а в списке чаты `default`;
