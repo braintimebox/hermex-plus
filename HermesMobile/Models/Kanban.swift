@@ -1122,7 +1122,6 @@ enum KanbanCompatibilityValidator {
         boardSlug: String,
         snapshot: KanbanBoardSnapshot
     ) throws -> KanbanCompatibilityReport {
-        let configuredStatuses = try nonEmptyValues(configuration.columns, missing: .missingConfigurationColumns)
         let selectedBoardSlug = try nonEmpty(boardSlug, missing: .missingBoardIdentity)
         let boards = boardsResponse.boards ?? []
         guard let board = boards.first(where: { normalized($0.slug) == selectedBoardSlug }) else {
@@ -1130,6 +1129,18 @@ enum KanbanCompatibilityValidator {
         }
         guard snapshot.changed != false, let columns = snapshot.columns, !columns.isEmpty else {
             throw KanbanContractViolation.missingBoardSnapshot
+        }
+
+        // HERMEX-FORK 4.4.9: сервер 0.23.x отдаёт /kanban/config БЕЗ `columns`
+        // (только default_tenant/lane_by_profile/include_archived_by_default/
+        // render_markdown), и обязательное требование колонок в конфиге роняло
+        // любую доску в «response is incompatible». Статусы конфига остаются
+        // источником истины, когда они есть; иначе берём их из самого снапшота.
+        let configuredStatuses: Set<String>
+        if let fromConfig = configuration.columns, !fromConfig.isEmpty {
+            configuredStatuses = Set(fromConfig.compactMap(normalized))
+        } else {
+            configuredStatuses = Set(columns.compactMap { normalized($0.name) })
         }
 
         var warnings: [KanbanCompatibilityWarning] = []

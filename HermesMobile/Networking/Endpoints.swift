@@ -623,7 +623,22 @@ enum Endpoint {
         }
     }
 
+    /// HERMEX-FORK 4.4.9: query-параметры эндпоинта раньше НИКОГДА не попадали в
+    /// URL — `APIClient` строил запрос как `endpoint.url(relativeTo:)`, а
+    /// `queryItems` не применялись ни в одном месте. Из-за этого `/api/sessions`
+    /// уходил без `limit`/`exclude_sources` (сервер отдавал 20 cron-сессий →
+    /// пустой список), а `include_archived` не работал вовсе.
     func url(relativeTo baseURL: URL) -> URL {
+        let base = rawURL(relativeTo: baseURL)
+        let items = queryItems
+        guard !items.isEmpty,
+              var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        else { return base }
+        components.queryItems = (components.queryItems ?? []) + items
+        return components.url ?? base
+    }
+
+    private func rawURL(relativeTo baseURL: URL) -> URL {
         let url: URL
         switch self {
         case let .kanbanCardDetail(request):
