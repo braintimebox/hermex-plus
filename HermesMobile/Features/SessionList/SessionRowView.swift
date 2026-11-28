@@ -35,19 +35,46 @@ struct SessionRowView: View {
     }
 
     static func displayTitle(for session: SessionSummary) -> String {
-        let title = session.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let title, !title.isEmpty else {
-            return String(localized: "Untitled Session")
+        let title = session.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        // 4.4.15: llm-заголовок сгенерирован моделью — он осмысленный по определению.
+        if session.titleSource == "llm", !title.isEmpty, !Self.isTechnicalTitle(title) {
+            return title
         }
-        // HERMEX-FORK 4.4.12: Hermes строит title из ПЕРВОГО сообщения, а первым
-        // часто идёт техническая обёртка — тогда в списке висели имена вида
-        // «[Workspace::v1: /home/openclaw/workspace] #16» и
-        // «[SESSION CONTEXT — состояние предыдущей сессии]». Такой заголовок
-        // ничего не говорит о содержимом — показываем обычное «Untitled Session».
-        if Self.isTechnicalTitle(title) {
-            return String(localized: "Untitled Session")
+        if !title.isEmpty, !Self.isTechnicalTitle(title) {
+            return title
         }
-        return title
+        // Hermes строит title из ПЕРВОГО сообщения, а первым часто идёт служебная
+        // обёртка («[Workspace::v1: …] #16», «[SESSION CONTEXT …]»). Тогда имя
+        // берём из `preview` — первого человеческого текста сессии.
+        if let human = Self.humanPreview(session.preview) {
+            return human
+        }
+        return String(localized: "Untitled Session")
+    }
+
+    /// Чистит `preview` от служебных префиксов и обрезает до длины строки списка.
+    /// Возвращает nil, если осмысленного текста нет (одна ссылка, обрывок < 8 символов).
+    static func humanPreview(_ raw: String?) -> String? {
+        guard var text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            return nil
+        }
+        let prefixMarkers = [
+            "[Workspace::v1:", "[WORKSPACE::V1:", "[SESSION CONTEXT", "[Session context",
+            "[Oleksandr]", "[Hermes]", "[Replying to:"
+        ]
+        for marker in prefixMarkers where text.hasPrefix(marker) {
+            guard let close = text.firstIndex(of: "]") else { break }
+            text = String(text[text.index(after: close)...])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard text.count >= 8 else { return nil }
+        if text.hasPrefix("http://") || text.hasPrefix("https://") { return nil }
+        let limit = 70
+        if text.count > limit {
+            text = String(text.prefix(limit)).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+        }
+        return text
     }
 
     /// Заголовки, которые сервер выводит из служебных префиксов первого сообщения.

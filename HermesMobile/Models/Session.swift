@@ -237,6 +237,13 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
     /// redacted like the title). Absent on title matches, on every non-search
     /// response, and on servers older than the commit that added it.
     let matchPreview: String?
+    /// HERMEX-FORK 4.4.15: сервер отдаёт `preview` — первый человеческий текст
+    /// сессии. При `title_source=derived` в `title` лежит служебная обёртка
+    /// («[Workspace::v1: …] #16»), и preview — единственное осмысленное имя.
+    let preview: String?
+    /// `llm` — заголовок сгенерирован моделью и годится как есть; `derived` —
+    /// выведен из префикса первого сообщения; nil — сервер поле не прислал.
+    let titleSource: String?
 
     init(
         sessionId: String? = nil,
@@ -271,7 +278,9 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
         readOnly: Bool? = nil,
         isReadOnly: Bool? = nil,
         matchType: String? = nil,
-        matchPreview: String? = nil
+        matchPreview: String? = nil,
+        preview: String? = nil,
+        titleSource: String? = nil
     ) {
         self.sessionId = sessionId
         self.title = title
@@ -306,6 +315,8 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
         self.isReadOnly = isReadOnly
         self.matchType = matchType
         self.matchPreview = matchPreview
+        self.preview = preview
+        self.titleSource = titleSource
     }
 
     enum CodingKeys: String, CodingKey {
@@ -317,6 +328,7 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
         case userMessageCount, hasPendingUserMessage, pendingStartedAt, worktreePath
         case sourceTag, rawSource, sessionSource, sourceLabel
         case parentSessionId, relationshipType, readOnly, isReadOnly, matchType, matchPreview
+        case preview, titleSource
         // HERMEX-FORK 4.4.10: дашборд 0.23.x называет поля иначе, чем ждёт эта
         // модель, и строка сессии выходила «пустой»: `id` вместо `session_id`
         // (sessionId становился nil) и `last_active` вместо `last_message_at`.
@@ -374,6 +386,8 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
         isReadOnly = container.decodeLossyBoolIfPresent(forKey: .isReadOnly)
         matchType = container.decodeLossyStringIfPresent(forKey: .matchType)
         matchPreview = container.decodeLossyStringIfPresent(forKey: .matchPreview)
+        preview = container.decodeLossyStringIfPresent(forKey: .preview)
+        titleSource = container.decodeLossyStringIfPresent(forKey: .titleSource)
     }
 
     /// Decodes a session array a row at a time, so one unreadable row costs that
@@ -437,6 +451,8 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable, Sendable {
         isReadOnly = detail.isReadOnly
         matchType = nil
         matchPreview = nil
+        preview = nil
+        titleSource = nil
     }
 
     /// Applies the import response without dropping list metadata that the

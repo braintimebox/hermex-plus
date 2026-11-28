@@ -51,10 +51,15 @@ final class SessionListViewModel {
     /// общее число в `total`. Без этих полей список молча показывал первую сотню
     /// из 504 — «кажется, там не все сессии».
     private(set) var sessionsTotal: Int?
+    /// HERMEX-FORK 4.4.15: сколько строк реально получено со сервера.
+    /// Считать offset по `sessions.count` нельзя: список фильтруется
+    /// (`shouldAppearInSessionList`), и смещение уезжало — догрузка
+    /// возвращала уже известные строки и останавливалась.
+    private var loadedSessionOffset = 0
     private(set) var isLoadingMoreSessions = false
 
     /// Есть ли ещё страницы: сравниваем серверный total с уже загруженным.
-    var hasMoreSessions: Bool { (sessionsTotal ?? 0) > sessions.count }
+    var hasMoreSessions: Bool { (sessionsTotal ?? 0) > loadedSessionOffset }
     private(set) var isLoading = false
     private(set) var isCreatingSession = false
     private(set) var isCreatingProject = false
@@ -271,6 +276,7 @@ final class SessionListViewModel {
                 }
             applySessions(visibleSessions, archivedCount: response.archivedCount, animation: animation)
             sessionsTotal = response.total
+            loadedSessionOffset = (response.sessions ?? []).count
             isViewingCachedData = false
             isOffline = false
 
@@ -377,25 +383,36 @@ final class SessionListViewModel {
         isLoadingMoreSessions = true
         defer { isLoadingMoreSessions = false }
 
-        let offset = sessions.count
-        do {
-            let response = try await client.sessionsPage(offset: offset)
-            let page = (response.sessions ?? []).filter {
-                Self.nonEmpty($0.sessionId) != nil
-                    && $0.archived != true
-                    && $0.shouldAppearInSessionList
+        // Одна догрузка = до нескольких страниц: если страница целиком
+        // известна (сдвиг order=recent), идём дальше, но не больше 5 раз.
+        for _ in 0..<5 {
+            guard hasMoreSessions else { return }
+
+            do {
+                let response = try await client.sessionsPage(offset: loadedSessionOffset)
+                let page = (response.sessions ?? []).filter {
+                    Self.nonEmpty($0.sessionId) != nil
+                        && $0.archived != true
+                        && $0.shouldAppearInSessionList
+                }
+                let pageCount = (response.sessions ?? []).count
+                if let total = response.total { sessionsTotal = total }
+                guard pageCount > 0 else { return }
+                loadedSessionOffset += pageCount
+
+                // Дедуп по id: между страницами сессия может сместиться (order=recent).
+                let known = Set(sessions.map { $0.id })
+                let fresh = page.filter { !known.contains($0.id) }
+                guard !fresh.isEmpty else { continue }
+                applySessions(sessions + fresh, archivedCount: nil, animation: .default)
+                return
+            } catch {
+                guard !isCancellationError(error) else { return }
+                // Тихо: неудачная догрузка не должна превращаться в модальную ошибку.
+                HermexLogger.shared.log(type: "error", screen: "SessionList",
+                                        message: "load more sessions failed")
+                return
             }
-            // Дедуп по id: между страницами сессия может сместиться (order=recent).
-            let known = Set(sessions.map { $0.id })
-            let fresh = page.filter { !known.contains($0.id) }
-            if let total = response.total { sessionsTotal = total }
-            guard !fresh.isEmpty else { return }
-            applySessions(sessions + fresh, archivedCount: nil, animation: .default)
-        } catch {
-            guard !isCancellationError(error) else { return }
-            // Тихо: неудачная догрузка не должна превращаться в модальную ошибку.
-            HermexLogger.shared.log(type: "error", screen: "SessionList",
-                                    message: "load more sessions failed")
         }
     }
 
