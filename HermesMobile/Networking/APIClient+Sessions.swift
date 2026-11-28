@@ -19,6 +19,12 @@ extension APIClient {
         )
     }
 
+    /// HERMEX-FORK 4.4.12: следующая страница списка. Сервер отдаёт максимум 100
+    /// за запрос, поэтому «показаны не все» лечится постраничной догрузкой.
+    func sessionsPage(offset: Int) async throws -> SessionsResponse {
+        try await send(endpoint: .sessionsPage(offset: offset), method: "GET")
+    }
+
     func searchSessions(query: String, content: Bool = true, depth: Int = 5) async throws -> SessionSearchResponse {
         try await send(
             endpoint: .sessionsSearch(query: query, content: content, depth: depth),

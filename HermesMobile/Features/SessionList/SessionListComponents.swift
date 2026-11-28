@@ -492,6 +492,14 @@ struct SessionListRowsSection: View {
                     actions: actions,
                     searchText: searchText
                 )
+                // HERMEX-FORK 4.4.12: сервер отдаёт не больше 100 сессий за запрос,
+                // поэтому при появлении последней строки догружаем следующую сотню.
+                // `loadMoreSessions` сам отсекает параллельные вызовы и случаи,
+                // когда страниц больше нет.
+                .onAppear {
+                    guard !isSearchActive, session.id == sessions.last?.id else { return }
+                    Task { await viewModel.loadMoreSessions() }
+                }
             }
         }
     }

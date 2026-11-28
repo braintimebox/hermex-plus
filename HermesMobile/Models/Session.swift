@@ -9,9 +9,13 @@ struct SessionsResponse: Decodable {
     let archivedCount: Int?
     let serverTime: Double?
     let serverTz: String?
+    /// HERMEX-FORK 4.4.12: всего сессий у профиля (сервер отдаёт `total`).
+    /// Нужен, чтобы список знал, что за первой страницей (limit ≤ 100) есть ещё,
+    /// и мог догружать постранично вместо «показаны не все».
+    let total: Int?
 
     enum CodingKeys: String, CodingKey {
-        case sessions, cliCount, archivedCount, serverTime, serverTz
+        case sessions, cliCount, archivedCount, serverTime, serverTz, total
     }
 
     init(
@@ -19,13 +23,15 @@ struct SessionsResponse: Decodable {
         cliCount: Int? = nil,
         archivedCount: Int? = nil,
         serverTime: Double? = nil,
-        serverTz: String? = nil
+        serverTz: String? = nil,
+        total: Int? = nil
     ) {
         self.sessions = sessions
         self.cliCount = cliCount
         self.archivedCount = archivedCount
         self.serverTime = serverTime
         self.serverTz = serverTz
+        self.total = total
     }
 
     init(from decoder: Decoder) throws {
@@ -35,6 +41,7 @@ struct SessionsResponse: Decodable {
         archivedCount = container.decodeLossyIntIfPresent(forKey: .archivedCount)
         serverTime = container.decodeLossyDoubleIfPresent(forKey: .serverTime)
         serverTz = container.decodeLossyStringIfPresent(forKey: .serverTz)
+        total = container.decodeLossyIntIfPresent(forKey: .total)
     }
 }
 

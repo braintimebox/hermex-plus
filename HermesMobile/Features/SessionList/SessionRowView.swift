@@ -39,7 +39,27 @@ struct SessionRowView: View {
         guard let title, !title.isEmpty else {
             return String(localized: "Untitled Session")
         }
+        // HERMEX-FORK 4.4.12: Hermes строит title из ПЕРВОГО сообщения, а первым
+        // часто идёт техническая обёртка — тогда в списке висели имена вида
+        // «[Workspace::v1: /home/openclaw/workspace] #16» и
+        // «[SESSION CONTEXT — состояние предыдущей сессии]». Такой заголовок
+        // ничего не говорит о содержимом — показываем обычное «Untitled Session».
+        if Self.isTechnicalTitle(title) {
+            return String(localized: "Untitled Session")
+        }
         return title
+    }
+
+    /// Заголовки, которые сервер выводит из служебных префиксов первого сообщения.
+    private static func isTechnicalTitle(_ title: String) -> Bool {
+        let technicalPrefixes = [
+            "[Workspace::v1:",
+            "[WORKSPACE::V1:",
+            "[SESSION CONTEXT",
+            "[Session context",
+            "[Replying to:"
+        ]
+        return technicalPrefixes.contains { title.hasPrefix($0) }
     }
 
     static func isActiveStreaming(_ session: SessionSummary) -> Bool {

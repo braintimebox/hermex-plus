@@ -46,6 +46,15 @@ enum ActiveSessionStateRefreshResult: Equatable {
 @Observable
 final class SessionListViewModel {
     private(set) var sessions: [SessionSummary] = []
+
+    /// HERMEX-FORK 4.4.12: сервер отдаёт максимум 100 сессий за запрос и сообщает
+    /// общее число в `total`. Без этих полей список молча показывал первую сотню
+    /// из 504 — «кажется, там не все сессии».
+    private(set) var sessionsTotal: Int?
+    private(set) var isLoadingMoreSessions = false
+
+    /// Есть ли ещё страницы: сравниваем серверный total с уже загруженным.
+    var hasMoreSessions: Bool { (sessionsTotal ?? 0) > sessions.count }
     private(set) var isLoading = false
     private(set) var isCreatingSession = false
     private(set) var isCreatingProject = false
@@ -261,6 +270,7 @@ final class SessionListViewModel {
                         && $0.shouldAppearInSessionList
                 }
             applySessions(visibleSessions, archivedCount: response.archivedCount, animation: animation)
+            sessionsTotal = response.total
             isViewingCachedData = false
             isOffline = false
 
@@ -356,6 +366,36 @@ final class SessionListViewModel {
                 // HERMEX-FORK: shared backoff — see HermesRetryBackoff.
                 await HermesRetryBackoff.sleep(attempt: attempt)
             }
+        }
+    }
+
+    /// HERMEX-FORK 4.4.12: догружает следующую сотню сессий. Вызывается, когда
+    /// в списке появилась последняя строка; параллельные вызовы отсекаются флагом.
+    func loadMoreSessions() async {
+        guard hasMoreSessions, !isLoadingMoreSessions else { return }
+
+        isLoadingMoreSessions = true
+        defer { isLoadingMoreSessions = false }
+
+        let offset = sessions.count
+        do {
+            let response = try await client.sessionsPage(offset: offset)
+            let page = (response.sessions ?? []).filter {
+                Self.nonEmpty($0.sessionId) != nil
+                    && $0.archived != true
+                    && $0.shouldAppearInSessionList
+            }
+            // Дедуп по id: между страницами сессия может сместиться (order=recent).
+            let known = Set(sessions.map { $0.id })
+            let fresh = page.filter { !known.contains($0.id) }
+            if let total = response.total { sessionsTotal = total }
+            guard !fresh.isEmpty else { return }
+            applySessions(sessions + fresh, archivedCount: nil, animation: .default)
+        } catch {
+            guard !isCancellationError(error) else { return }
+            // Тихо: неудачная догрузка не должна превращаться в модальную ошибку.
+            HermexLogger.shared.log(type: "error", screen: "SessionList",
+                                    message: "load more sessions failed")
         }
     }
 

@@ -8,6 +8,8 @@ enum Endpoint {
     case dashboardLogin
     case logout
     case sessions(includeArchived: Bool = false, archivedLimit: Int? = nil)
+    /// HERMEX-FORK 4.4.12: следующая страница списка (limit ≤ 100 на сервере).
+    case sessionsPage(offset: Int)
     case sessionsSearch(query: String, content: Bool, depth: Int)
     case session(id: String, includeMessages: Bool, messageLimit: Int?, messageBefore: Int?, expandRenderable: Bool = false)
     case sessionStatus(id: String)
@@ -174,6 +176,8 @@ enum Endpoint {
             // Dashboard logout, mounted like the password login (proxy prefix).
             return "auth/logout"
         case .sessions:
+            return "/api/sessions"
+        case .sessionsPage:
             return "/api/sessions"
         case .sessionsSearch:
             return "/api/sessions/search"
@@ -464,6 +468,9 @@ enum Endpoint {
             // `archived_limit` только вместе с `include_archived=1`.
             var items = [
                 URLQueryItem(name: "limit", value: "100"),
+                // 4.4.12: свежие сверху. Без order сервер сортирует по created,
+                // и недавно продолженная старая сессия уезжала вниз.
+                URLQueryItem(name: "order", value: "recent"),
                 URLQueryItem(name: "exclude_sources", value: "cron")
             ]
             guard includeArchived else { return items }
@@ -471,6 +478,18 @@ enum Endpoint {
             items.append(URLQueryItem(name: "include_archived", value: "1"))
             if let archivedLimit {
                 items.append(URLQueryItem(name: "archived_limit", value: "\(archivedLimit)"))
+            }
+            return items
+        case let .sessionsPage(offset):
+            // Та же выборка, что и у первой страницы: без одинаковых limit/order
+            // вторая страница «съезжала» бы относительно первой.
+            var items = [
+                URLQueryItem(name: "limit", value: "100"),
+                URLQueryItem(name: "order", value: "recent"),
+                URLQueryItem(name: "exclude_sources", value: "cron")
+            ]
+            if offset > 0 {
+                items.append(URLQueryItem(name: "offset", value: "\(offset)"))
             }
             return items
         case let .sessionsSearch(query, content, depth):
