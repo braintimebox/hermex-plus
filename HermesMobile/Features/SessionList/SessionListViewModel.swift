@@ -397,7 +397,12 @@ final class SessionListViewModel {
                 }
                 let pageCount = (response.sessions ?? []).count
                 if let total = response.total { sessionsTotal = total }
-                guard pageCount > 0 else { return }
+                guard pageCount > 0 else {
+                    // Сервер сообщает total больше, чем отдаёт (504 против 498:
+                    // часть строк скрыта фильтрами). Пустая страница = конец.
+                    sessionsTotal = loadedSessionOffset
+                    return
+                }
                 loadedSessionOffset += pageCount
 
                 // Дедуп по id: между страницами сессия может сместиться (order=recent).

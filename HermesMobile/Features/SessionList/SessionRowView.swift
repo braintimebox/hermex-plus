@@ -61,13 +61,29 @@ struct SessionRowView: View {
         }
         let prefixMarkers = [
             "[Workspace::v1:", "[WORKSPACE::V1:", "[SESSION CONTEXT", "[Session context",
-            "[Oleksandr]", "[Hermes]", "[Replying to:"
+            "[Oleksandr]", "[Hermes]", "[Replying to:", "[Note:"
         ]
-        for marker in prefixMarkers where text.hasPrefix(marker) {
-            guard let close = text.firstIndex(of: "]") else { break }
-            text = String(text[text.index(after: close)...])
+        // Обёртки идут стопкой («[Oleksandr] [SESSION CONTEXT …]»), поэтому снимаем
+        // их в цикле, пока снимается хоть одна, а не один раз.
+        var stripped = true
+        while stripped {
+            stripped = false
+            for marker in prefixMarkers where text.hasPrefix(marker) {
+                guard let close = text.firstIndex(of: "]") else { continue }
+                text = String(text[text.index(after: close)...])
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                stripped = true
+                break
+            }
+        }
+        // Сервер режет preview по длине: у «[Replying to: "…"]» закрывающей скобки
+        // может не быть. Тогда берём текст цитаты после открывающей кавычки.
+        if text.hasPrefix("["), let quote = text.firstIndex(of: "\"") {
+            text = String(text[text.index(after: quote)...])
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        // Всё ещё служебная обёртка — именем быть не может.
+        guard !text.hasPrefix("["), !text.hasPrefix("\"") else { return nil }
         guard text.count >= 8 else { return nil }
         if text.hasPrefix("http://") || text.hasPrefix("https://") { return nil }
         let limit = 70
@@ -84,7 +100,12 @@ struct SessionRowView: View {
             "[WORKSPACE::V1:",
             "[SESSION CONTEXT",
             "[Session context",
-            "[Replying to:"
+            "[Replying to:",
+            // Спикер и служебные вставки тоже попадают в title как есть:
+            // «[Oleksandr] https://youtu.be/…», «[Note: model was just switched…».
+            "[Oleksandr]",
+            "[Hermes]",
+            "[Note:"
         ]
         return technicalPrefixes.contains { title.hasPrefix($0) }
     }
