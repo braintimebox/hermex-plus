@@ -484,12 +484,7 @@ enum Endpoint {
                 // 4.4.12: свежие сверху. Без order сервер сортирует по created,
                 // и недавно продолженная старая сессия уезжала вниз.
                 URLQueryItem(name: "order", value: "recent"),
-                URLQueryItem(name: "exclude_sources", value: "cron"),
-                // 4.4.19: WebUI (:8787) отдаёт сессии только активного профиля,
-                // а он бывает не тем, где лежит переписка (у нас активен `coder`,
-                // сессии — в `default`): список приходил пустым. all_profiles=1
-                // просит все профили хоста; дашборд параметр игнорирует.
-                URLQueryItem(name: "all_profiles", value: "1")
+                URLQueryItem(name: "exclude_sources", value: "cron")
             ]
             guard includeArchived else { return items }
 
@@ -504,10 +499,7 @@ enum Endpoint {
             var items = [
                 URLQueryItem(name: "limit", value: "100"),
                 URLQueryItem(name: "order", value: "recent"),
-                URLQueryItem(name: "exclude_sources", value: "cron"),
-                // Та же выборка, что у первой страницы: иначе профили разъедутся
-                // и offset будет считаться по другому набору строк.
-                URLQueryItem(name: "all_profiles", value: "1")
+                URLQueryItem(name: "exclude_sources", value: "cron")
             ]
             if offset > 0 {
                 items.append(URLQueryItem(name: "offset", value: "\(offset)"))

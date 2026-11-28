@@ -1547,6 +1547,9 @@ final class ChatViewModel {
             profileOptions = response.profiles ?? profileOptions
             selectedProfileName = response.active ?? profileName
             currentProfile = selectedProfileName
+            // 4.4.23: список сессий и проекты живут в активном профиле — после
+            // переключения их надо перечитать, иначе экран показывает прежние.
+            NotificationCenter.default.post(name: .hermexProfileDidChange, object: nil)
 
             if let defaultWorkspace = response.defaultWorkspace, !defaultWorkspace.isEmpty {
                 currentWorkspace = defaultWorkspace
@@ -7828,3 +7831,9 @@ final class ChatStreamState {
     var responseCompletionHapticTrigger = 0
     var responseCompletionNeedsTranscriptRefresh = false
 }
+
+extension Notification.Name {
+    /// Активный профиль сменился: сессии, проекты и workspaces теперь другие.
+    static let hermexProfileDidChange = Notification.Name("hermex.profileDidChange")
+}
+

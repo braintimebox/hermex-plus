@@ -74,6 +74,12 @@ final class SessionListViewModel {
     /// instead of the full-screen "Could not load sessions" error row.
     private(set) var isOffline = false
     private(set) var projects: [ProjectSummary] = []
+    /// HERMEX-FORK 4.4.23: подписка на смену активного профиля. Сессии, проекты и
+    /// workspaces живут в профиле — без перезагрузки экран показывал прежние.
+    private var profileObserver: NSObjectProtocol?
+    /// Один раз за жизнь экрана: если активный профиль пуст (WebUI мог оставить
+    /// активным служебный `coder`), переключаемся на профиль владельца.
+    private var didAutoSwitchToDefaultProfile = false
     private(set) var errorMessage: String?
     private(set) var actionErrorMessage: String?
     private(set) var cacheErrorMessage: String?
@@ -119,6 +125,21 @@ final class SessionListViewModel {
         let resolvedClient = client ?? APIClient(baseURL: server)
         self.client = resolvedClient
         self.sessionMutator = SessionMutator(client: resolvedClient)
+
+        profileObserver = NotificationCenter.default.addObserver(
+            forName: .hermexProfileDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                // Сброс пагинации: строки прежнего профиля к новому не относятся.
+                self.loadedSessionOffset = 0
+                self.sessionsTotal = nil
+                self.sessions = []
+                self.projects = []
+                _ = await self.load()
+                await self.loadProjects()
+            }
+        }
 
         // Sweep exports leaked by a previous app run (view dismissed while a
         // download was in flight, so the share sheet — and its on-dismiss
@@ -235,6 +256,12 @@ final class SessionListViewModel {
     }
 
     @discardableResult
+    deinit {
+        if let profileObserver {
+            NotificationCenter.default.removeObserver(profileObserver)
+        }
+    }
+
     func load(modelContext: ModelContext? = nil, animation: Animation? = nil) async -> Bool {
         isLoading = true
         errorMessage = nil
@@ -274,6 +301,35 @@ final class SessionListViewModel {
                         && $0.archived != true
                         && $0.shouldAppearInSessionList
                 }
+            // 4.4.23: WebUI отдаёт сессии только активного профиля. Если активным
+            // остался служебный профиль (например `coder`), а переписка лежит в
+            // `default`, экран выглядел пустым при 70 доступных сессиях.
+            if visibleSessions.isEmpty,
+               !didAutoSwitchToDefaultProfile,
+               let active = Self.nonEmpty(activeProfileName),
+               active != "default" {
+                didAutoSwitchToDefaultProfile = true
+                if let reconciled = try? await client.switchProfile(name: "default"),
+                   Self.nonEmpty(reconciled.error) == nil {
+                    loadedSessionOffset = 0
+                    sessionsTotal = nil
+                    if let retry = try? await fetchSessionsWithRetry() {
+                        let rows = (retry.sessions ?? []).filter {
+                            Self.nonEmpty($0.sessionId) != nil
+                                && $0.archived != true
+                                && $0.shouldAppearInSessionList
+                        }
+                        if !rows.isEmpty {
+                            applySessions(rows, archivedCount: retry.archivedCount, animation: animation)
+                            sessionsTotal = retry.total
+                            loadedSessionOffset = (retry.sessions ?? []).count
+                            isViewingCachedData = false
+                            isOffline = false
+                            return true
+                        }
+                    }
+                }
+            }
             applySessions(visibleSessions, archivedCount: response.archivedCount, animation: animation)
             sessionsTotal = response.total
             loadedSessionOffset = (response.sessions ?? []).count
@@ -482,6 +538,14 @@ final class SessionListViewModel {
                 fallbackProfile: profile,
                 fallbackDefaultModel: response.defaultModel
             )
+            // 4.4.23: сессии и проекты принадлежат профилю — после переключения
+            // перечитываем их, иначе экран остаётся прежним.
+            loadedSessionOffset = 0
+            sessionsTotal = nil
+            sessions = []
+            projects = []
+            _ = await load()
+            await loadProjects()
             return true
         } catch {
             guard !isCancellationError(error) else { return false }
