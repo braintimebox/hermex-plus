@@ -88,11 +88,22 @@ actor APIClient {
     /// Signs into the dashboard's password provider (`POST /auth/password-login`).
     /// This is the direct Hermes auth path, not the legacy webui `/api/auth/login`.
     func login(username: String, password: String) async throws -> LoginResponse {
-        try await send(
-            endpoint: .dashboardLogin,
-            method: "POST",
-            body: DashboardLoginRequest(username: username, password: password)
-        )
+        // HERMEX-FORK 4.4.20: WebUI логинит на POST /api/auth/login с {"password": …}
+        // (username не нужен, cookie ставится ответом). Дашборд держит свой путь
+        // /dash/auth/password-login — он остаётся запасным, если WebUI не отвечает.
+        do {
+            return try await send(
+                endpoint: .login,
+                method: "POST",
+                body: WebUILoginRequest(password: password)
+            )
+        } catch APIError.http(let statusCode, _) where statusCode == 404 || statusCode == 405 {
+            return try await send(
+                endpoint: .dashboardLogin,
+                method: "POST",
+                body: DashboardLoginRequest(username: username, password: password)
+            )
+        }
     }
 
     func logout() async throws -> LoginResponse {
@@ -365,6 +376,11 @@ private extension APIClient {
         applySessionTimeouts(to: configuration)
         return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
     }
+}
+
+/// Тело входа WebUI: пароль без username (сервер аутентифицирует одного владельца).
+private struct WebUILoginRequest: Encodable {
+    let password: String
 }
 
 private struct DashboardLoginRequest: Encodable {

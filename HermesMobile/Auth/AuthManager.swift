@@ -111,7 +111,24 @@ final class AuthManager {
             throw APIError.http(statusCode: 200, body: "Unexpected health status.")
         }
 
-        return try await client.authProviders()
+        do {
+            return try await client.authProviders()
+        } catch APIError.http(let statusCode, _) where statusCode == 401 || statusCode == 404 {
+            // HERMEX-FORK 4.4.20: WebUI (Nesquena) закрывает /api/auth/providers
+            // авторизацией — отвечает 401 «Authentication required». Провайдеры
+            // считались отсутствующими, поэтому в Connect не появлялось поле
+            // пароля, а нажатие Connect падало с «The password was rejected».
+            // /api/auth/status публичен и сообщает password_auth_enabled —
+            // по нему и решаем, спрашивать ли пароль.
+            if let api = client as? APIClient,
+               let status = try? await api.authStatus(),
+               status.passwordAuthEnabled == true {
+                return AuthProvidersResponse(providers: [
+                    AuthProviderInfo(name: "basic", displayName: "Password", supportsPassword: true)
+                ])
+            }
+            throw APIError.http(statusCode: statusCode, body: nil)
+        }
     }
 
     /// Resolves the dashboard credentials for a server. A typed username/password
