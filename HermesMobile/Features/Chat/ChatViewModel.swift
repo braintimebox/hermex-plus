@@ -1848,6 +1848,10 @@ final class ChatViewModel {
                     "cacheFirstRendered": renderedCacheFirst,
                 ]
             )
+            // 4.5.3: memory boundary for "open a session with N messages". Placed
+            // after load so it captures the cost of holding the whole transcript,
+            // and before the cache merge so the two readings stay separable.
+            MemoryFootprint.sample("session.load", messages: loadedMessages.count)
             let loadedActiveStreamID = session?.activeStreamId?.trimmingCharacters(in: .whitespacesAndNewlines)
             var reloadedMessages = loadedMessages
             if let modelContext {
@@ -3470,6 +3474,13 @@ final class ChatViewModel {
         modelContext: ModelContext?
     ) {
         guard let modelContext else { return }
+        // 4.5.3 cache-contention experiment. Read from UserDefaults, which is
+        // cheap and never touches the main thread: with the flag set, writes are
+        // skipped entirely so the same build can produce Scenario A (ON) and
+        // Scenario B (OFF). Reads are untouched — the experiment isolates the
+        // writer. Default false, so production behaviour is unchanged unless
+        // explicitly enabled for a measurement run.
+        if CacheWriteExperiment.isDisabled { return }
         let container = modelContext.container
         let serverURL = server
         // Timestamped here, on the caller's thread, not inside the worker.
@@ -6899,6 +6910,10 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     func streamCoordinatorApplyDone(_ payload: DoneStreamEvent) -> Bool {
         flushPendingStreamingContent()
         let currentStreamingAssistantID = streamingAssistantMessageID
+        // 4.5.3: memory boundary for "a long stream just finished". A stream
+        // appends tokens for minutes, so this is where a leak or a runaway
+        // buffer shows up as a step in footprint rather than a slow drift.
+        MemoryFootprint.sample("stream.end", messages: messages.count)
         let hasCompletedTranscript = payload.session?.messages?.isEmpty == false
         if let completedSession = payload.session {
             applyCompletedStreamSession(completedSession)

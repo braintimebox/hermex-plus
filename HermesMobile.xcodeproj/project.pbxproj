@@ -184,6 +184,7 @@
 		C0366000000000000000001 /* ModelPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0366000000000000000002 /* ModelPickerSheet.swift */; };
 		C0366000000000000000003 /* ModelPickerConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0366000000000000000004 /* ModelPickerConfiguration.swift */; };
 		C09500000000000000000003 /* AdaptiveGlassTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C09500000000000000000004 /* AdaptiveGlassTests.swift */; };
+		C095000000000000000000A1 /* HeavyOperationTrackerNestingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C095000000000000000000A2 /* HeavyOperationTrackerNestingTests.swift */; };
 		C09500000000000000000005 /* AdaptiveGlassDebugFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C09500000000000000000006 /* AdaptiveGlassDebugFixture.swift */; };
 		031031031031031031031001 /* MarkdownMathSegmenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031031031031031031031002 /* MarkdownMathSegmenter.swift */; };
 		031031031031031031031005 /* MarkdownMathFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031031031031031031031006 /* MarkdownMathFormatter.swift */; };
@@ -778,6 +779,7 @@ A51F4C39A46B15FC43D650F0 /* RoomAttachmentPicker.swift in Sources */ = {isa = PB
 		C0366000000000000000002 /* ModelPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelPickerSheet.swift; sourceTree = "<group>"; };
 		C0366000000000000000004 /* ModelPickerConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelPickerConfiguration.swift; sourceTree = "<group>"; };
 		C09500000000000000000004 /* AdaptiveGlassTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveGlassTests.swift; sourceTree = "<group>"; };
+		C095000000000000000000A2 /* HeavyOperationTrackerNestingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeavyOperationTrackerNestingTests.swift; sourceTree = "<group>"; };
 		C09500000000000000000006 /* AdaptiveGlassDebugFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveGlassDebugFixture.swift; sourceTree = "<group>"; };
 		031031031031031031031002 /* MarkdownMathSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownMathSegmenter.swift; sourceTree = "<group>"; };
 		031031031031031031031006 /* MarkdownMathFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownMathFormatter.swift; sourceTree = "<group>"; };
@@ -1398,6 +1400,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */ = {isa = PBXFileRefere
 				C08800000000000000000004 /* SessionHapticsTests.swift */,
 				C09300000000000000000004 /* HapticButtonTests.swift */,
 				C09500000000000000000004 /* AdaptiveGlassTests.swift */,
+				C095000000000000000000A2 /* HeavyOperationTrackerNestingTests.swift */,
 				1A2B3C4D5E6F70000000122 /* ContextWindowIndicatorTests.swift */,
 				1A2B3C4D5E6F70000000143 /* ModelFavoritesStoreTests.swift */,
 				105050000000000000000004 /* ComposerModelPickerSectionExpansionStateTests.swift */,
@@ -2726,6 +2729,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 				C08800000000000000000003 /* SessionHapticsTests.swift in Sources */,
 				C09300000000000000000003 /* HapticButtonTests.swift in Sources */,
 				C09500000000000000000003 /* AdaptiveGlassTests.swift in Sources */,
+				C095000000000000000000A1 /* HeavyOperationTrackerNestingTests.swift in Sources */,
 					1A2B3C4D5E6F70000000132 /* ContextWindowIndicatorTests.swift in Sources */,
 					1A2B3C4D5E6F70000000141 /* ModelFavoritesStoreTests.swift in Sources */,
 					105050000000000000000003 /* ComposerModelPickerSectionExpansionStateTests.swift in Sources */,

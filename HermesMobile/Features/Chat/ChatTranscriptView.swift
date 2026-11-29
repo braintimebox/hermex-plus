@@ -507,6 +507,7 @@ struct ChatTranscriptView: View {
             isMessagePinned: isMessagePinned
         )
         .equatable()
+        .modifier(RowAppearanceProbe(chars: transcriptMessage.message.content.count))
         .transition(rowEntryTransition(for: transcriptMessage.message, now: now))
         .id(transcriptMessage.renderID)
 
@@ -1268,5 +1269,41 @@ enum ChatReadingWidth {
     /// its own, so what sits inside that padding lines up with the column.
     static func maximumWidth(horizontalPadding: CGFloat) -> CGFloat {
         maximum + 2 * horizontalPadding
+    }
+}
+
+/// 4.5.3 — how long a transcript row takes to go from "created by the parent"
+/// to "mounted and laid out by SwiftUI" (`onAppear`).
+///
+/// This is the closest in-process proxy for the cost that scrolling into NEW
+/// elements pays: the row value is built, its body evaluated, and SwiftUI runs
+/// its layout pass before `onAppear` fires. Everything in that chain is included
+/// here — unlike a body-only timer — but the split between body construction and
+/// the CoreText layout pass cannot be recovered without Instruments, so a sample
+/// is reported as appearance latency, never as "layout time".
+///
+/// Sampling is 1-in-10 and decided at `onAppear`, so unsampled rows pay only the
+/// `@State` date capture and the closure.
+///
+/// Only the FIRST appearance is measured. A `LazyVStack` re-fires `onAppear`
+/// every time a row scrolls back into the window, and measuring that would
+/// report "time since the row was last built" — which includes however long the
+/// user spent elsewhere in the chat, not any layout cost.
+private struct RowAppearanceProbe: ViewModifier {
+    let chars: Int
+    @State private var createdAt = Date()
+    @State private var measuredFirstAppearance = false
+
+    func body(content: Content) -> some View {
+        content.onAppear {
+            guard !measuredFirstAppearance else { return }
+            measuredFirstAppearance = true
+            guard RowBuildProbe.sample() else { return }
+            PhaseTelemetry.shared.record(
+                .transcriptRowBuild,
+                milliseconds: Date().timeIntervalSince(createdAt) * 1000,
+                context: ["chars": chars]
+            )
+        }
     }
 }

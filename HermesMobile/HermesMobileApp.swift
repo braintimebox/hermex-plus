@@ -74,6 +74,17 @@ struct HermesMobileApp: App {
         TelemetryContext.shared.start()
         MainThreadWatchdog.shared.start()
         FrameTimeMonitor.shared.start()
+        // 4.5.3: memory-pressure boundary. iOS posts this warning before jetsam
+        // kills the app, so recording it turns "app died with a long chat open"
+        // into a datable event with the footprint that preceded it. Observer
+        // stays for the process lifetime; no cleanup needed.
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MemoryFootprint.sample("memory.warning", messages: 0)
+        }
     }
 
     var body: some Scene {

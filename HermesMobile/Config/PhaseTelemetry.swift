@@ -43,6 +43,18 @@ struct PhaseAggregator {
         case lightRender = "Light Render"
         case markdownParseSettled = "Markdown Parse (settled)"
         case markdownParseStream = "Markdown Parse (stream)"
+        /// HERMEX-FORK: 4.5.3 — how long a transcript row takes from being built
+        /// by the parent to being mounted by SwiftUI (`onAppear`).
+        ///
+        /// `Markdown Parse` measures AST construction (0.1 ms p90) and therefore
+        /// cannot explain 3 fps while scrolling into new rows. This phase covers
+        /// the rest of the chain that a new row pays: view construction, body
+        /// evaluation and the layout pass that precedes `onAppear`.
+        ///
+        /// It is NOT a CoreText layout measurement and must never be reported as
+        /// one — body construction and the layout pass cannot be separated
+        /// without Instruments. Only first appearances are sampled.
+        case transcriptRowBuild = "Transcript Row Build"
     }
 
     /// One flush-window summary for a single phase.
@@ -455,5 +467,36 @@ final class StreamCommitTelemetry {
         frameMaxMs = 0
         frameSamples = 0
         windowStart = now
+    }
+}
+
+/// 4.5.3 — sampled cost of CONSTRUCTING one transcript row's body.
+///
+/// Why this exists: `Markdown Parse` is 0.1 ms p90 and cannot explain scrolling
+/// at ~3 fps, so the cost has to be somewhere else in the row. This measures
+/// body construction — bubble composition, MarkdownUI view building, attachment
+/// views — because that work happens synchronously while SwiftUI evaluates the
+/// row.
+///
+/// What it does NOT measure: CoreText layout and the render pass. SwiftUI
+/// performs those after the body value is returned and exposes no public hook,
+/// so a sample here must never be reported as "layout time". Instrumenting
+/// layout itself requires Instruments (Time Profiler / Core Animation), and that
+/// limitation is recorded in the 4.5.3 report rather than papered over.
+///
+/// Cost control: 1-in-10 deterministic sampling; the only work performed here is
+/// one locked counter increment. The measurement itself lives in
+/// `RowAppearanceProbe`, so there is no second timing path.
+enum RowBuildProbe {
+    private static let sampleStride = 10
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var counter = 0
+
+    static func sample() -> Bool {
+        lock.lock()
+        counter &+= 1
+        let hit = counter % sampleStride == 0
+        lock.unlock()
+        return hit
     }
 }
