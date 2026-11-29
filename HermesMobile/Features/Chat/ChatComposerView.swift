@@ -217,6 +217,13 @@ struct MessageComposerView: View {
     @State private var favoriteModelKeys = ModelFavoritesStore.shared.favoriteKeys
     @State private var recentModelKeys = ModelRecentsStore.shared.recentKeys
     @State private var keyboardIsVisible = false
+    /// v2 telemetry: focus set -> keyboard fully shown. This is the only part of
+    /// input latency that is measurable without swizzling UIKit's event pump;
+    /// touch-to-action latency needs an event hook and is not invented here.
+    @State private var keyboardRequestedAtMonoMs: Double?
+    @State private var keyboardLatencyLogged = false
+    /// 1-in-10 sampling counter for `input.latency`.
+    @State private var inputLatencySampleTick = 0
     @State private var shouldRestoreFocusAfterPresentation = false
     @State private var selectedQuote: ComposerQuote?
 
@@ -658,6 +665,29 @@ struct MessageComposerView: View {
             if newValue != nil {
                 deferredUploadFocusPhase = .none
             }
+        }
+        .onChange(of: isFocused) { _, focused in
+            if focused {
+                keyboardRequestedAtMonoMs = ProcessInfo.processInfo.systemUptime * 1000
+                keyboardLatencyLogged = false
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            // v2 telemetry: focus -> keyboard fully presented, sampled 1-in-10 so
+            // a user who opens the keyboard constantly does not flood the log.
+            guard let requestedAt = keyboardRequestedAtMonoMs, !keyboardLatencyLogged else { return }
+            keyboardLatencyLogged = true
+            inputLatencySampleTick &+= 1
+            guard inputLatencySampleTick % 10 == 0 else { return }
+            let durationMs = max(0, ProcessInfo.processInfo.systemUptime * 1000 - requestedAt)
+            HermexLogger.shared.log(
+                type: "input.latency",
+                durationMs: durationMs,
+                extras: [
+                    "kind": "keyboard",
+                    "sampled": true,
+                ]
+            )
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardIsVisible = true

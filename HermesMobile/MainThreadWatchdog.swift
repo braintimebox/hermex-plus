@@ -643,6 +643,21 @@ final class FrameTimeMonitor: NSObject {
     /// actor by the stream-commit telemetry to pair each commit with the frame
     /// it landed in. Observational only.
     private(set) var lastFrameMs: Double = 0
+
+    /// Rolling frame log for external attribution (e.g. a scroll session asking
+    /// "how many frames were late while I ran"). Bounded; it is a window, not a
+    /// history, so instrumentation cannot grow without limit.
+    private var recentFrameLog: [(monoMs: Double, ms: Double)] = []
+    private let recentFrameLogLimit = 1024
+
+    /// Frames and hitches that occurred at or after `monoMs`.
+    /// A hitch is a frame longer than 33.3 ms, i.e. at least two frames missed at
+    /// 60 Hz — short of a freeze, but visible as a stutter.
+    func frameStats(sinceMonoMs: Double) -> (frames: Int, hitches: Int, maxMs: Double) {
+        let window = recentFrameLog.filter { $0.monoMs >= sinceMonoMs }
+        let hitches = window.filter { $0.ms > 33.3 }.count
+        return (window.count, hitches, window.map(\.ms).max() ?? 0)
+    }
     /// Bucket edges in ms: <8.33 (120 fps) | 8.33–16.67 (60 fps) |
     /// 16.67–33.33 | 33.33–50 | >50.
     private static let histogramBucketUpperBounds: [Double] = [8.33, 16.67, 33.33, 50.0]
@@ -731,6 +746,14 @@ final class FrameTimeMonitor: NSObject {
         let frameMs = (link.timestamp - lastTimestamp) * 1000
         lastTimestamp = link.timestamp
         lastFrameMs = frameMs
+
+        // Rolling window for external attribution. Appended here (not in the
+        // reporting branch) so a short scroll that never closes a full report
+        // window still has frames to look at.
+        recentFrameLog.append((ProcessInfo.processInfo.systemUptime * 1000, frameMs))
+        if recentFrameLog.count > recentFrameLogLimit {
+            recentFrameLog.removeFirst(recentFrameLog.count - recentFrameLogLimit)
+        }
         frameCount += 1
         frameMsSum += frameMs
         frameMsMax = max(frameMsMax, frameMs)

@@ -47,6 +47,10 @@ struct ChatTranscriptView: View {
     /// content-height delta.
     @State private var scrollPositionController = ChatScrollPositionController()
 
+    /// v2 telemetry: measures the scroll gesture itself (distance, peak velocity,
+    /// late frames) and emits one `scroll.session` per gesture.
+    @State private var scrollTracker = ScrollSessionTracker()
+
     let isLoading: Bool
     let errorMessage: String?
     let messages: [ChatMessage]
@@ -290,6 +294,26 @@ struct ChatTranscriptView: View {
                 .accessibilityHidden(true)
         }
         .adaptiveSoftScrollEdges()
+        // v2 telemetry: one `scroll.session` per gesture. Geometry gives distance
+        // and peak velocity; the phase tells us where the gesture began and
+        // settled, so a fling counts once, not once per frame.
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentOffset.y
+        } action: { _, newOffset in
+            scrollTracker.update(offset: newOffset)
+        }
+        .onScrollPhaseChange { oldPhase, newPhase in
+            if newPhase == .tracking || newPhase == .interacting || newPhase == .decelerating {
+                scrollTracker.begin()
+            } else if newPhase == .idle, oldPhase != .idle {
+                // `.animating` is programmatic (e.g. scroll-to-bottom), not a
+                // user gesture, so it neither starts nor ends a session.
+                scrollTracker.end(
+                    items: messages.count,
+                    streaming: streamingAssistantMessageID != nil
+                )
+            }
+        }
         .simultaneousGesture(
             TapGesture().onEnded {
                 onDismissKeyboard()
