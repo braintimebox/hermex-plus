@@ -616,6 +616,12 @@ final class ChatViewModel {
     }
     private var currentModel: String?
     private var currentModelProvider: String?
+
+    // v2 telemetry: time from "send" to the first chunk that carries visible
+    // content. Reset per send, so a stale value can never be reported as a new
+    // latency. Uses the monotonic clock, not wall time.
+    private var streamSentAtMono: Double?
+    private var firstTokenLogged = false
     private var currentProfile: String?
     private let isCLISession: Bool
     private let server: URL
@@ -1822,6 +1828,25 @@ final class ChatViewModel {
                     "attempts": loadAttempts,
                 ]
             )
+            // v2 telemetry: `session.load` splits the open into its real parts.
+            // `networkMs` is measured here; parse cost is the `decode` span in the
+            // same tree. `renderMs` stays -1 on purpose: this method returns
+            // before a frame is displayed, so reporting it as render time would
+            // be exactly the mistake the spec forbids.
+            HermexLogger.shared.log(
+                type: "session.load",
+                durationMs: Double(networkMs),
+                extras: [
+                    "sessionIdHash": String(sessionID.hashValue),
+                    "messages": loadedMessages.count,
+                    "networkMs": networkMs,
+                    "parseMs": -1,
+                    "renderMs": -1,
+                    "renderMsKnown": false,
+                    "attempts": loadAttempts,
+                    "cacheFirstRendered": renderedCacheFirst,
+                ]
+            )
             let loadedActiveStreamID = session?.activeStreamId?.trimmingCharacters(in: .whitespacesAndNewlines)
             var reloadedMessages = loadedMessages
             if let modelContext {
@@ -2897,6 +2922,11 @@ final class ChatViewModel {
         // Attachment-only sends (empty text, staged attachments) synthesize
         // their message text in `PendingAttachment.chatMessageText` below.
         guard !message.isEmpty || !attachmentCoordinator.pendingAttachments.isEmpty else { return false }
+
+        // v2 telemetry: start of the user-visible wait. Reset before every send,
+        // so `agent.firstToken` always describes this request.
+        streamSentAtMono = ProcessInfo.processInfo.systemUptime * 1000
+        firstTokenLogged = false
 
         guard let sessionID else {
             sendErrorMessage = String(localized: "The server did not provide a session ID.")
@@ -6816,7 +6846,27 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
 
     @discardableResult
     func streamCoordinatorAppendToken(_ text: String) -> Bool {
-        appendAssistantToken(text)
+        logFirstTokenIfNeeded(text)
+        return appendAssistantToken(text)
+    }
+
+    /// Emits `agent.firstToken` once per send, on the first non-empty chunk.
+    /// Measures send → visible content, not send → first frame of animation:
+    /// reasoning chunks deliberately do not count, because a user sees nothing
+    /// until content arrives.
+    private func logFirstTokenIfNeeded(_ text: String) {
+        guard !firstTokenLogged, !text.isEmpty, let sentAt = streamSentAtMono else { return }
+        firstTokenLogged = true
+        let durationMs = max(0, ProcessInfo.processInfo.systemUptime * 1000 - sentAt)
+        HermexLogger.shared.log(
+            type: "agent.firstToken",
+            durationMs: durationMs,
+            message: "first token after \(Int(durationMs))ms",
+            extras: [
+                "model": currentModel ?? "unknown",
+                "provider": currentModelProvider ?? "unknown",
+            ]
+        )
     }
 
     @discardableResult
@@ -6854,6 +6904,20 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
         }
         if let usage = payload.usage {
             contextWindowSnapshot = usage
+            // v2 telemetry: cost and speed of the turn, attributed to the model
+            // that produced it. Sizes and counters only — never message content.
+            HermexLogger.shared.log(
+                type: "agent.usage",
+                message: "usage for model \(currentModel ?? "unknown")",
+                extras: [
+                    "promptTokens": usage.inputTokens ?? usage.lastPromptTokens ?? -1,
+                    "completionTokens": usage.outputTokens ?? -1,
+                    "tokensPerSecond": usage.tokensPerSecond ?? -1,
+                    "costEstimate": usage.estimatedCost ?? -1,
+                    "model": currentModel ?? "unknown",
+                    "provider": currentModelProvider ?? "unknown",
+                ]
+            )
         }
         if let finalTokensPerSecond = payload.usage?.tokensPerSecond,
            finalTokensPerSecond.isFinite,
