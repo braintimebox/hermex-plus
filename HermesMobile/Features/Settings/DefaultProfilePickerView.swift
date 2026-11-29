@@ -350,6 +350,13 @@ struct DefaultProfilePickerView: View {
                 defaultModel: response.defaultModel
             )
             onSave(selection)
+            // HERMEX-FORK (P0.4 / G-10): this view used to switch the profile on the
+            // server and update only its own local state — sessions and projects kept
+            // showing the previous profile until a manual refresh. Announce the change
+            // through the same notification the session list already observes, so the
+            // list reloads (and bumps its context generation) exactly as it does for
+            // switches started from Chats or the session list.
+            NotificationCenter.default.post(name: .hermexProfileDidChange, object: nil)
             dismiss()
         } catch {
             saveError = error.localizedDescription
