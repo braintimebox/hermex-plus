@@ -105,7 +105,7 @@ struct SessionListView: View {
     @AppStorage(SessionIdentitySettings.initialsKey) private var identityInitials = ""
     @AppStorage(SessionIdentitySettings.avatarImageDataKey) private var identityAvatarImageData: Data?
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
-    @AppStorage(BotModeGate.isEnabledKey) private var isBotModeEnabled = false
+    @AppStorage(BotModeGate.isEnabledKey) private var isBotModeEnabled = true
 
     init(
         authManager: AuthManager,

@@ -358,7 +358,10 @@ enum BotModeGate {
     static let isEnabledKey = "botMode.isEnabled"
 
     static func isEnabled(in defaults: UserDefaults = .standard) -> Bool {
-        defaults.bool(forKey: isEnabledKey)
+        // HERMEX-FORK 4.4.26: боты — часть продукта, а не эксперимент, поэтому по
+        // умолчанию включены. Явное выключение уважаем: записанный `false`
+        // остаётся `false`, а отсутствие ключа трактуется как «включено».
+        defaults.object(forKey: isEnabledKey) as? Bool ?? true
     }
 
     /// The session list shows the Bots inbox only while the gate is on and the

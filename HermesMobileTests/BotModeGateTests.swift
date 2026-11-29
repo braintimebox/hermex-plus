@@ -20,7 +20,10 @@ final class BotModeGateTests: XCTestCase {
     }
 
     func testGateDefaultsOffAndPersistsWhenTurnedOn() {
-        XCTAssertFalse(BotModeGate.isEnabled(in: defaults))
+        // 4.4.26: по умолчанию боты включены — ключа нет, значит «включено».
+        XCTAssertTrue(BotModeGate.isEnabled(in: defaults))
+        defaults.set(false, forKey: BotModeGate.isEnabledKey)
+        XCTAssertFalse(BotModeGate.isEnabled(in: defaults), "явное выключение уважается")
         defaults.set(true, forKey: BotModeGate.isEnabledKey)
         XCTAssertTrue(BotModeGate.isEnabled(in: defaults))
     }

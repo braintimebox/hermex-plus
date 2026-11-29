@@ -99,7 +99,7 @@ struct SettingsView: View {
     @AppStorage("sidebar_shows_saved_section") private var showsSavedSection = true
     @AppStorage(SectionVisibilitySettings.chatFilesKey) private var showsChatFilesButton = true
     @AppStorage(SectionVisibilitySettings.chatGitKey) private var showsChatGitControls = true
-    @AppStorage(BotModeGate.isEnabledKey) private var isBotModeEnabled = false
+    @AppStorage(BotModeGate.isEnabledKey) private var isBotModeEnabled = true
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
@@ -2255,7 +2255,7 @@ private struct ServerDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    @AppStorage(BotModeGate.isEnabledKey) private var isBotModeEnabled = false
+    @AppStorage(BotModeGate.isEnabledKey) private var isBotModeEnabled = true
     @State private var displayName: String
     @State private var initials: String
     @State private var colorHex: String
@@ -2618,7 +2618,7 @@ struct AddServerView: View {
 ///   silently disappearing (the dead Groups tab came from the opposite);
 /// - the dock keeps at least one section, because an empty navigation is not a layout.
 struct NavigationCustomizationView: View {
-    @AppStorage(BotModeGate.isEnabledKey) private var botModeEnabled = false
+    @AppStorage(BotModeGate.isEnabledKey) private var botModeEnabled = true
     @AppStorage(SectionVisibilitySettings.kanbanKey) private var kanbanEnabled = true
     @AppStorage(NavigationPreferences.titlesKey) private var titlesRaw = ""
     @AppStorage(NavigationPreferences.customRowsKey) private var customRowsRaw = ""
