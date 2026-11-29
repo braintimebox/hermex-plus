@@ -91,8 +91,9 @@ actor APIClient {
         // HERMEX-FORK 4.4.20: WebUI логинит на POST /api/auth/login с {"password": …}
         // (username не нужен, cookie ставится ответом). Дашборд держит свой путь
         // /dash/auth/password-login — он остаётся запасным, если WebUI не отвечает.
+        let response: LoginResponse
         do {
-            return try await send(
+            response = try await send(
                 endpoint: .login,
                 method: "POST",
                 body: WebUILoginRequest(password: password)
@@ -104,6 +105,19 @@ actor APIClient {
                 body: DashboardLoginRequest(username: username, password: password)
             )
         }
+
+        // HERMEX-FORK 4.4.25: Kanban и часть панелей живут в дашборде
+        // (/dash/api/plugins/kanban/*) и требуют ЕГО cookie — с одной лишь
+        // webui-сессией они отвечали 401 «no_cookie», и приложение показывало
+        // «сессия истекла, войдите заново». Входим и в дашборд тем же паролем;
+        // неудача не должна ломать основной вход.
+        let _: LoginResponse? = try? await send(
+            endpoint: .dashboardLogin,
+            method: "POST",
+            body: DashboardLoginRequest(username: username, password: password)
+        )
+
+        return response
     }
 
     func logout() async throws -> LoginResponse {
