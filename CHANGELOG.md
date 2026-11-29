@@ -1,3 +1,26 @@
+## 4.5.3 — Telemetry Evolution: слепые зоны, память, эксперимент кэша
+
+- **HeavyOperationTracker: стек вместо одной пары.** Вложенный `begin` больше не
+  затирает внешнюю метку, а внутренний `end()` не стирает её. Freeze-отчёт теперь
+  называет внутреннюю операцию и перечисляет путь (`ChatView.body > Transcript.apply`),
+  вместо потери контекста ровно в момент вложенности.
+- **HermexLogger: UIKit убран из фоновой очереди.** `applicationState` читался внутри
+  `queue.async` на каждом событии. Теперь состояние кэшируется и обновляется на main
+  по `didBecomeActive`/`willResignActive`; envelope-поле `background` сохранено.
+- **`Transcript Row Build`.** Новая фаза + sampling 1 из 10: время от построения строки
+  транскрипта до `onAppear`, только для первого появления. Это **не** замер CoreText
+  layout — разделить их без Instruments нельзя, и в коде это зафиксировано.
+- **Память на границах сценариев.** `MemoryFootprint.sample` в `session.load`,
+  `stream.end` и по `didReceiveMemoryWarning` (`memory.warning`). Пик отслеживается
+  как максимум наблюдённых сэмплов — нижняя оценка истинного пика.
+- **Эксперимент Cache Write ON/OFF.** Флаг `hermex.cacheWriteDisabled` в UserDefaults
+  отключает только запись сообщений; чтения не тронуты. По умолчанию выключен, поэтому
+  production-поведение не меняется.
+- **Тест вложенности.** `HeavyOperationTrackerNestingTests`: вложенность, восстановление
+  внешней метки, unbalanced `end`, игнорирование фонового `begin`.
+
+Документы: `docs/AUDIT-TELEMETRY-4.5.3.md`, `docs/REPORT-4.5.3-TELEMETRY-EVOLUTION.md`.
+
 ## 4.5.2 — наблюдаемость v2: конверт, spans, пять P0-событий
 
 - **Envelope v2.** В каждое событие добавлены `schemaVersion`, `eventId`,
