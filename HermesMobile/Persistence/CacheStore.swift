@@ -63,6 +63,22 @@ enum CacheStore {
         } else {
             scoped = chosen
         }
+        // v2 telemetry: a real client-side lookup result, not a server-side guess.
+        // `ageMs` comes from the row that was actually used (the newest of the
+        // chosen set), so a stale fallback is visible as stale.
+        let newest = scoped.map(\.cachedAt).max()
+        HermexLogger.shared.log(
+            type: "cache.lookup",
+            message: scoped.isEmpty ? "sessions miss" : "sessions hit",
+            extras: [
+                "kind": "sessions",
+                "hit": !scoped.isEmpty,
+                "rows": scoped.count,
+                "ageMs": newest.map { now.timeIntervalSince($0) * 1000 } ?? -1,
+                "profile": profile ?? "",
+                "staleFallback": fresh.isEmpty && !fetched.isEmpty,
+            ]
+        )
         return scoped.map(SessionSummary.init(cachedSession:))
     }
 
@@ -107,6 +123,19 @@ enum CacheStore {
         }
 
         let cachedMessages = try context.fetch(descriptor)
+        // v2 telemetry: message-level cache result for this session.
+        let newestMessage = cachedMessages.map(\.cachedAt).max()
+        HermexLogger.shared.log(
+            type: "cache.lookup",
+            message: cachedMessages.isEmpty ? "messages miss" : "messages hit",
+            extras: [
+                "kind": "messages",
+                "hit": !cachedMessages.isEmpty,
+                "rows": cachedMessages.count,
+                "ageMs": newestMessage.map { now.timeIntervalSince($0) * 1000 } ?? -1,
+                "sessionIdHash": String(sessionID.hashValue),
+            ]
+        )
         if limit != nil {
             return cachedMessages.reversed().map(ChatMessage.init(cachedMessage:))
         }
