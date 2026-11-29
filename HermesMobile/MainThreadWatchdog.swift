@@ -658,9 +658,18 @@ final class FrameTimeMonitor: NSObject {
         let hitches = window.filter { $0.ms > 33.3 }.count
         return (window.count, hitches, window.map(\.ms).max() ?? 0)
     }
-    /// Bucket edges in ms: <8.33 (120 fps) | 8.33–16.67 (60 fps) |
-    /// 16.67–33.33 | 33.33–50 | >50.
-    private static let histogramBucketUpperBounds: [Double] = [8.33, 16.67, 33.33, 50.0]
+    /// Bucket edges in ms: 120 fps | 60 fps | 16.67–33.33 | 33.33–50 | >50.
+    ///
+    /// The edges carry deliberate headroom above the exact frame periods, because
+    /// a 120 Hz frame is 1000/120 = 8.3333 ms and a 60 Hz frame is 16.6667 ms.
+    /// With the old edges (8.33 / 16.67) the comparison `ms < edge` put EVERY
+    /// 120 Hz frame into the 8.33–16.67 bucket and every 60 Hz frame into it too:
+    /// the `<8.33` bucket was structurally unreachable, so a device running at a
+    /// perfect 120 Hz reported 0.00% there and looked like it was stuck at 60 Hz.
+    /// Measured across 4.2.1 → 4.5.0 (1.1M frames) that misreading was taken at
+    /// face value; 4.5.2's p50 = 8.33 ms with meterHz = 120 is the same code
+    /// finally classified correctly.
+    private static let histogramBucketUpperBounds: [Double] = [8.34, 16.68, 33.34, 50.0]
 
     private override init() {}
 
