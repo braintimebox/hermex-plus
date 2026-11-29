@@ -507,7 +507,7 @@ struct ChatTranscriptView: View {
             isMessagePinned: isMessagePinned
         )
         .equatable()
-        .modifier(RowAppearanceProbe(chars: transcriptMessage.message.content.count))
+        .modifier(RowAppearanceProbe(chars: transcriptMessage.message.content?.count ?? 0))
         .transition(rowEntryTransition(for: transcriptMessage.message, now: now))
         .id(transcriptMessage.renderID)
 
