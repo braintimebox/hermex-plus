@@ -447,6 +447,7 @@
 		C0DE000000000000000000F1 /* HermexLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000F3 /* HermexLogger.swift */; };
 		C0DE000000000000000000AA02 /* TelemetryContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000AA01 /* TelemetryContext.swift */; };
 		C0DE000000000000000000AA06 /* ScrollSessionTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000AA05 /* ScrollSessionTracker.swift */; };
+		C0DE000000000000000000AA08 /* KeyboardLatencyProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000AA07 /* KeyboardLatencyProbe.swift */; };
 		C0DE000000000000000000AA04 /* SpanTracer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000AA03 /* SpanTracer.swift */; };
 		C0DE000000000000000000F2 /* MainThreadWatchdog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000F4 /* MainThreadWatchdog.swift */; };
 
@@ -1045,6 +1046,7 @@ A51F4C39A46B15FC43D650F0 /* RoomAttachmentPicker.swift in Sources */ = {isa = PB
 		C0DE000000000000000000F3 /* HermexLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HermexLogger.swift"; sourceTree = "<group>"; };
 		C0DE000000000000000000AA01 /* TelemetryContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TelemetryContext.swift"; sourceTree = "<group>"; };
 		C0DE000000000000000000AA05 /* ScrollSessionTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ScrollSessionTracker.swift"; sourceTree = "<group>"; };
+		C0DE000000000000000000AA07 /* KeyboardLatencyProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KeyboardLatencyProbe.swift"; sourceTree = "<group>"; };
 		C0DE000000000000000000AA03 /* SpanTracer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpanTracer.swift"; sourceTree = "<group>"; };
 		C0DE000000000000000000F4 /* MainThreadWatchdog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MainThreadWatchdog.swift"; sourceTree = "<group>"; };
 
@@ -1227,6 +1229,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */ = {isa = PBXFileRefere
 				C0DE000000000000000000F3 /* HermexLogger.swift */,
 				C0DE000000000000000000AA01 /* TelemetryContext.swift */,
 				C0DE000000000000000000AA05 /* ScrollSessionTracker.swift */,
+				C0DE000000000000000000AA07 /* KeyboardLatencyProbe.swift */,
 				C0DE000000000000000000AA03 /* SpanTracer.swift */,
 				C0DE000000000000000000F4 /* MainThreadWatchdog.swift */,
 				1A2B3C4D5E6F7000000000FA /* Config */,
@@ -2252,6 +2255,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 				C0DE000000000000000000F1 /* HermexLogger.swift in Sources */,
 				C0DE000000000000000000AA02 /* TelemetryContext.swift in Sources */,
 				C0DE000000000000000000AA06 /* ScrollSessionTracker.swift in Sources */,
+				C0DE000000000000000000AA08 /* KeyboardLatencyProbe.swift in Sources */,
 				C0DE000000000000000000AA04 /* SpanTracer.swift in Sources */,
 				C0DE000000000000000000F2 /* MainThreadWatchdog.swift in Sources */,
 				1A2B3C4D5E6F700000000002 /* ContentView.swift in Sources */,

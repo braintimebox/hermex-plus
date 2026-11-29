@@ -1836,6 +1836,7 @@ final class ChatViewModel {
             HermexLogger.shared.log(
                 type: "session.load",
                 durationMs: Double(networkMs),
+                message: "session loaded \(loadedMessages.count) messages in \(networkMs)ms",
                 extras: [
                     "sessionIdHash": String(sessionID.hashValue),
                     "messages": loadedMessages.count,
