@@ -69,6 +69,9 @@ struct HermesMobileApp: App {
 
     init() {
         BGTask.register()
+        // v2 telemetry: session identity and device context. Emits `session.start`
+        // once per launch and `session.context` on change; see TelemetryContext.
+        TelemetryContext.shared.start()
         MainThreadWatchdog.shared.start()
         FrameTimeMonitor.shared.start()
     }

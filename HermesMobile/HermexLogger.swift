@@ -34,7 +34,14 @@ final class HermexLogger {
     /// the server uses, so it must change on every launch (a fresh UUID) and
     /// stay stable within one launch.
     private let correlationId = UUID().uuidString
+    /// v2 envelope: the launch identity. `correlationId` keeps its historical
+    /// meaning (launch id) so the existing server dedup key `correlationId+seqNo`
+    /// stays valid, and `sessionId` names the same value explicitly.
+    private let sessionId = UUID().uuidString
     private var sequenceCounter: Int = 0
+
+    /// v2 envelope version. The server tolerates events without it (v1).
+    static let schemaVersion = 2
 
     private let queue = DispatchQueue(label: "hermex.logger", qos: .utility)
     private let maxBatch = 20
@@ -174,12 +181,21 @@ final class HermexLogger {
             }
 
             var event: [String: Any] = [
+                "schemaVersion": Self.schemaVersion,
+                "eventId": UUID().uuidString,
                 "type": type,
                 "ts": now,
+                // Monotonic clock: deltas are computed from this, never from `ts`,
+                // because wall clock can jump (NTP, user change, DST).
+                "monoMs": ProcessInfo.processInfo.systemUptime * 1000,
                 "message": message,
                 "appVersion": appVersion,
+                "sessionId": sessionId,
                 "correlationId": correlationId,
                 "seqNo": seqNo,
+                // Background matters for attribution of every timing: a stall in
+                // the background is a different defect from one in the foreground.
+                "background": UIApplication.shared.applicationState != .active,
             ]
             if let durationMs { event["durationMs"] = durationMs }
             if let screen { event["screen"] = screen }

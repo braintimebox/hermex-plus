@@ -445,6 +445,8 @@
 		D86ADFCBADD74428AD14B6A3 /* SessionPickerForForward.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE38F469653C4B4AB1E348DB /* SessionPickerForForward.swift */; };
 		F1EF7921C52B471DA0FB2374 /* HermexLoggerQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = C685B6F6D49644DD98919B8A /* HermexLoggerQueue.swift */; };
 		C0DE000000000000000000F1 /* HermexLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000F3 /* HermexLogger.swift */; };
+		C0DE000000000000000000AA02 /* TelemetryContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000AA01 /* TelemetryContext.swift */; };
+		C0DE000000000000000000AA04 /* SpanTracer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000AA03 /* SpanTracer.swift */; };
 		C0DE000000000000000000F2 /* MainThreadWatchdog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000F4 /* MainThreadWatchdog.swift */; };
 
 		1050500000000000000000A1 /* ComposerModelPickerSelectionClassificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1050500000000000000000A2 /* ComposerModelPickerSelectionClassificationTests.swift */; };
@@ -1040,6 +1042,8 @@ A51F4C39A46B15FC43D650F0 /* RoomAttachmentPicker.swift in Sources */ = {isa = PB
 		FE38F469653C4B4AB1E348DB /* SessionPickerForForward.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionPickerForForward.swift"; sourceTree = "<group>"; };
 		C685B6F6D49644DD98919B8A /* HermexLoggerQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HermexLoggerQueue.swift"; sourceTree = "<group>"; };
 		C0DE000000000000000000F3 /* HermexLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HermexLogger.swift"; sourceTree = "<group>"; };
+		C0DE000000000000000000AA01 /* TelemetryContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TelemetryContext.swift"; sourceTree = "<group>"; };
+		C0DE000000000000000000AA03 /* SpanTracer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpanTracer.swift"; sourceTree = "<group>"; };
 		C0DE000000000000000000F4 /* MainThreadWatchdog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MainThreadWatchdog.swift"; sourceTree = "<group>"; };
 
 		1050500000000000000000A2 /* ComposerModelPickerSelectionClassificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerModelPickerSelectionClassificationTests.swift; sourceTree = "<group>"; };
@@ -1219,6 +1223,8 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */ = {isa = PBXFileRefere
 				1A2B3C4D5E6F700000000012 /* ContentView.swift */,
 				C685B6F6D49644DD98919B8A /* HermexLoggerQueue.swift */,
 				C0DE000000000000000000F3 /* HermexLogger.swift */,
+				C0DE000000000000000000AA01 /* TelemetryContext.swift */,
+				C0DE000000000000000000AA03 /* SpanTracer.swift */,
 				C0DE000000000000000000F4 /* MainThreadWatchdog.swift */,
 				1A2B3C4D5E6F7000000000FA /* Config */,
 				1A2B3C4D5E6F700000000339 /* AppIntents */,
@@ -2241,6 +2247,8 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 				1A2B3C4D5E6F700000000001 /* HermesMobileApp.swift in Sources */,
 				F1EF7921C52B471DA0FB2374 /* HermexLoggerQueue.swift in Sources */,
 				C0DE000000000000000000F1 /* HermexLogger.swift in Sources */,
+				C0DE000000000000000000AA02 /* TelemetryContext.swift in Sources */,
+				C0DE000000000000000000AA04 /* SpanTracer.swift in Sources */,
 				C0DE000000000000000000F2 /* MainThreadWatchdog.swift in Sources */,
 				1A2B3C4D5E6F700000000002 /* ContentView.swift in Sources */,
 				1A2B3C4D5E6F700000000338 /* HermexAppIntents.swift in Sources */,
