@@ -146,9 +146,16 @@ actor APIClient {
     func decode<Response: Decodable>(_ type: Response.Type, from data: Data) throws -> Response {
         HeavyOperationTracker.begin("APIClient.decode")
         defer { HeavyOperationTracker.end() }
+        // v2 telemetry: parse cost as its own span, so a slow open can be split
+        // into network and parsing instead of being attributed to "loading".
+        let span = SpanTracer.shared.begin("decode")
+        span?.set("bytes", data.count)
         do {
-            return try decoder.decode(Response.self, from: data)
+            let value = try decoder.decode(Response.self, from: data)
+            if let span { SpanTracer.shared.end(span, outcome: .success) }
+            return value
         } catch {
+            if let span { SpanTracer.shared.end(span, outcome: .failure) }
             throw APIError.decoding(underlying: error)
         }
     }
@@ -211,30 +218,73 @@ actor APIClient {
             request.httpBody = encodedBody
         }
 
+        // v2 telemetry: every request passes through here, so this is the one
+        // place that can answer "was it the network, the server, or us".
+        // The endpoint is normalised (ids collapsed) so paths cannot leak data.
+        let span = SpanTracer.shared.begin("http.request")
+        var spanOutcome: SpanTracer.Outcome = .cancelled
+        var spanStatus = -1
+        var spanBytes = 0
+        var spanErrorKind = "none"
+        defer {
+            span?.set("endpoint", Self.normalizedPath(endpoint.url(relativeTo: baseURL).path))
+            span?.set("method", method)
+            span?.set("status", spanStatus)
+            span?.set("bytesIn", spanBytes)
+            span?.set("errorKind", spanErrorKind)
+            if let span { SpanTracer.shared.end(span, outcome: spanOutcome) }
+        }
+
         let data: Data
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
         } catch {
+            spanOutcome = (error as? URLError)?.code == .cancelled ? .cancelled : .failure
+            spanErrorKind = (error as? URLError)?.code == .cancelled ? "cancelled" : "network"
             throw APIError.network(underlying: error)
         }
 
         guard let httpResponse = response as? HTTPURLResponse else {
+            spanErrorKind = "no_response"
+            spanOutcome = .failure
             throw APIError.http(statusCode: -1, body: nil)
         }
 
+        spanStatus = httpResponse.statusCode
+        spanBytes = data.count
+
         if httpResponse.statusCode == 401 {
+            spanErrorKind = "unauthorized"
+            spanOutcome = .failure
             throw APIError.unauthorized
         }
 
         guard (200..<300).contains(httpResponse.statusCode) else {
+            spanErrorKind = "http"
+            spanOutcome = .failure
             throw APIError.http(
                 statusCode: httpResponse.statusCode,
                 body: String(data: data, encoding: .utf8)
             )
         }
 
+        spanOutcome = .success
         return (data, httpResponse)
+    }
+
+    /// Collapses path identifiers so `endpoint` is a stable dimension:
+    /// `/api/session/5f3c…/messages` → `/api/session/:id/messages`.
+    /// Prevents ids (and anything id-like) from reaching telemetry.
+    static func normalizedPath(_ path: String) -> String {
+        let segments = path.split(separator: "/", omittingEmptySubsequences: false)
+        let normalized = segments.map { segment -> String in
+            if segment.count >= 12, segment.allSatisfy({ $0.isHexDigit || $0 == "-" }) {
+                return ":id"
+            }
+            return String(segment)
+        }
+        return normalized.joined(separator: "/")
     }
 
     func downloadData(
