@@ -222,6 +222,7 @@ final class ChatViewModel {
     private(set) var messages: [ChatMessage] = [] {
         didSet {
             recomputeDisplayedTranscriptMessages()
+            recomputeDisplayedReasoningGroups()
             // Instrumentation-only (no perf impact): keep the watchdog context in
             // sync so jank/stutter reports carry messageCount + isStreaming.
             // messages in-place content edits do NOT fire didSet, so this runs
@@ -354,10 +355,22 @@ final class ChatViewModel {
     private(set) var completedToolCallGroups: [ToolCallGroup] = []
     private var completedToolCallGroupLookup = ToolCallGroupAnchorLookup()
     private(set) var completedReasoningGroups: [ReasoningGroup] = [] {
-        didSet { recomputeDisplayedTranscriptMessages() }
+        didSet {
+            recomputeDisplayedTranscriptMessages()
+            recomputeDisplayedReasoningGroups()
+        }
     }
-    var displayedReasoningGroups: [ReasoningGroup] {
-        Self.reasoningDisplayGroups(
+    /// HERMEX-FORK (P0.1): memoized reasoning groups. Previously a computed
+    /// property that re-walked every message (with per-element string
+    /// normalization in `normalizedReasoningKey`) on every SwiftUI body pass —
+    /// the confirmed cause of the >10 s scene-update watchdog in the 2026-11-28
+    /// incident reports. Now rebuilt only when `messages`, `messagesOffset` or
+    /// `completedReasoningGroups` change, the same shape `displayedTranscriptMessages`
+    /// already uses. Display semantics are unchanged.
+    private(set) var displayedReasoningGroups: [ReasoningGroup] = []
+
+    private func recomputeDisplayedReasoningGroups() {
+        displayedReasoningGroups = Self.reasoningDisplayGroups(
             messages: messages,
             messageOffset: messagesOffset,
             archivedGroups: completedReasoningGroups
@@ -521,7 +534,10 @@ final class ChatViewModel {
     private(set) var toolCallAnchorMessageID: String?
     private(set) var reasoningAnchorMessageID: String?
     private(set) var messagesOffset = 0 {
-        didSet { recomputeDisplayedTranscriptMessages() }
+        didSet {
+            recomputeDisplayedTranscriptMessages()
+            recomputeDisplayedReasoningGroups()
+        }
     }
     private(set) var hasOlderMessages = false
     private(set) var contextWindowSnapshot: ContextWindowSnapshot?
