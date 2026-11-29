@@ -137,24 +137,35 @@ enum CacheStore {
             return CachedSession.cacheKey(serverURLString: serverURLString, sessionID: sessionID)
         })
 
-        for session in cacheableSessions {
-            let sessionID = session.sessionId ?? session.id
-            let cacheKey = CachedSession.cacheKey(serverURLString: serverURLString, sessionID: sessionID)
-            if let cachedSession = try cachedSession(cacheKey: cacheKey, in: context) {
-                cachedSession.apply(session, cachedAt: cachedAt)
-            } else {
-                context.insert(CachedSession(serverURLString: serverURLString, session: session, cachedAt: cachedAt))
-            }
-        }
-
+        // HERMEX-FORK 4.4.29: здесь был N+1 — `cachedSession(cacheKey:)` делал
+        // отдельный fetch на КАЖДУЮ сессию (100 строк = ~101 запрос к SwiftData),
+        // и телеметрия показывала «Cache Write (sessions)» до 6 636 ms с
+        // зависанием UI при открытии списка и Bots. Один fetch на сервер + словарь
+        // по cacheKey даёт ту же семантику без квадратичной стоимости.
         let descriptor = FetchDescriptor<CachedSession>(
             predicate: #Predicate { cachedSession in
                 cachedSession.serverURLString == serverURLString
             }
         )
-        let staleSessions = try context.fetch(descriptor).filter { !freshKeys.contains($0.cacheKey) }
-        for staleSession in staleSessions {
-            context.delete(staleSession)
+        var byKey = Dictionary(
+            try context.fetch(descriptor).map { ($0.cacheKey, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        for session in cacheableSessions {
+            let sessionID = session.sessionId ?? session.id
+            let cacheKey = CachedSession.cacheKey(serverURLString: serverURLString, sessionID: sessionID)
+            if let cachedSession = byKey[cacheKey] {
+                cachedSession.apply(session, cachedAt: cachedAt)
+            } else {
+                let inserted = CachedSession(serverURLString: serverURLString, session: session, cachedAt: cachedAt)
+                context.insert(inserted)
+                byKey[cacheKey] = inserted
+            }
+        }
+
+        for (cacheKey, cachedSession) in byKey where !freshKeys.contains(cacheKey) {
+            context.delete(cachedSession)
         }
 
         try performMaintenance(in: context, now: cachedAt)
