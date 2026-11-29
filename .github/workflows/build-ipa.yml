@@ -88,6 +88,13 @@ jobs:
         run: |
           python3 -c "import yaml, sys" 2>/dev/null || pip install -q pyyaml
           python3 scripts/pipeline-precheck.py
+      - name: Verify the release gate itself
+        # The workflow is the product here: a `publish` job that stops depending on
+        # `test` silently restores "it compiled, so ship it". This check fails the
+        # build instead, so the gate cannot be weakened without CI saying so.
+        run: |
+          python3 -c "import yaml, sys" 2>/dev/null || pip install -q pyyaml
+          python3 scripts/check-workflow-gates.py
 
   unit-build:
     # ONE BUILD FOR EVERY SHARD.
@@ -647,11 +654,16 @@ jobs:
 
   publish:
     name: Publish release
-    # Published as soon as the device build is green. The suite still runs on the
-    # same commit, but it no longer sits between the build and the file: waiting
-    # for three shards (each ~7 min of setup) cost up to 10 minutes of wall clock,
-    # and one flaky case could hold the release indefinitely.
-    needs: [guard, build]
+    # Published only when the device build AND every test shard are green on this
+    # commit. `needs` alone already blocks on failure/cancellation, but it does
+    # NOT block on `skipped` — a shard that never ran would silently satisfy the
+    # graph — so the first step re-checks each result explicitly and refuses to
+    # publish anything that is not `success`.
+    #
+    # This used to read `needs: [guard, build]`: the suite ran alongside and a
+    # release could ship with 159 failing tests. Compilation and packaging are
+    # not evidence that the app works.
+    needs: [guard, unit-build, test, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Only on a real push. A manual workflow_dispatch run (used to verify the
@@ -669,6 +681,33 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Refuse to publish unless every required check succeeded
+        # Belt and braces over `needs`: GitHub treats `skipped` as satisfiable, so a
+        # shard that never started (renamed matrix, bad `if`) would let a release
+        # through. Anything other than `success` — failure, cancelled, skipped — is
+        # a hard stop, and the message names which one.
+        env:
+          GUARD: ${{ needs.guard.result }}
+          UNIT_BUILD: ${{ needs.unit-build.result }}
+          TEST: ${{ needs.test.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          set -eu
+          status=0
+          for pair in "guard=$GUARD" "unit-build=$UNIT_BUILD" "test=$TEST" "package-ipa=$BUILD"; do
+            name=${pair%%=*}; result=${pair#*=}
+            if [ "$result" != "success" ]; then
+              echo "::error::required check '$name' finished with '$result' — release blocked"
+              status=1
+            else
+              echo "required check '$name': success"
+            fi
+          done
+          if [ "$status" -ne 0 ]; then
+            echo "Release is only published when guard, unit-build, all test shards and the IPA package all report success." >&2
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       - name: Read version and identity

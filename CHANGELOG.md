@@ -1,3 +1,15 @@
+## 4.5.4 — CI: релиз больше не выходит при падающих тестах
+
+- **Release gate.** `publish` зависел от `[guard, build]`: 159 падающих тестов не мешали
+  публикации. Теперь `needs: [guard, unit-build, test, build]`, а первый шаг publish
+  проверяет каждый результат явно и падает на `failure`/`cancelled`/`skipped`.
+  `needs` сам по себе `skipped` не блокирует — без этой проверки дыра осталась бы.
+- **`scripts/check-workflow-gates.py`** — валидирует распарсенный YAML: publish обязан
+  зависеть от test, unit-build, guard и build, не содержать `always()` и иметь шаг
+  перепроверки. Запускается в `guard`, поэтому ослабить gate нельзя, не уронив CI.
+- Отчёт: `docs/REPORT-CI-RELIABILITY-4.5.4.md` — результаты shard, классификация
+  159 failures, статус signing (NOT CONFIGURED), что осталось.
+
 ## 4.5.4 — честный счётчик Stop everyone
 
 - **`Stop everyone (N)` показывает остановимые задачи, а не число участников комнаты.**
