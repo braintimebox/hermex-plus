@@ -1,3 +1,28 @@
+## 4.5.2 — наблюдаемость v2: конверт, spans, пять P0-событий
+
+- **Envelope v2.** В каждое событие добавлены `schemaVersion`, `eventId`,
+  `monoMs` (монотонные дельты), `sessionId` и `background`. `correlationId` сохранён
+  как идентификатор запуска, поэтому ключ дедупа `correlationId+seqNo` и все
+  v1-читатели продолжают работать.
+- **`session.start` / `session.context`.** Контекст устройства (build, OS, модель,
+  `screenMaxHz`) отправляется один раз; сеть, thermal, Low Power и батарея (по 10%)
+  — только при изменении. Устройство не дублируется в каждом событии.
+- **SpanTracer.** Дерево `spanId` / `parentSpanId` / `operationId`, закрытие ровно
+  один раз при success, failure и cancellation, `exclusiveDurationMs` с вычитанием
+  прямых детей, ограниченный набор активных spans.
+- **`http.request`** — в единственной точке всех запросов: endpoint (id → `:id`),
+  method, status, bytesIn, errorKind. **`decode`** — отдельный дочерний span.
+- **`agent.firstToken`** — от отправки до первого чанка с видимым содержимым
+  (reasoning не считается), по монотонным часам.
+- **`agent.usage`** — токены, tokens/s, оценка стоимости, модель и провайдер.
+- **`cache.lookup`** — реальный клиентский hit/miss, rows, ageMs, профиль,
+  staleFallback.
+- **`session.load`** — `networkMs` измеряется, `renderMs` честно помечен
+  неизвестным (`renderMsKnown=false`), а не подменяется временем подготовки данных.
+- Сервер (`hermex-logs`): клиентский `eventId` больше не затирается производным —
+  сохранён как `clientEventId` и используется как ключ дедупа; отсутствующий
+  `schemaVersion` записывается как 1. Требуется перезапуск сервиса.
+
 ## 4.5.1 — телеметрия снова видит 120 Hz
 
 - **Метр кадров ослеплён на 120 Hz.** `preferredFrameRateRange` был удалён в 3.9.71
