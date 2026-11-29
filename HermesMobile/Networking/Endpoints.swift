@@ -402,53 +402,53 @@ enum Endpoint {
             // (`hermes_cli/web_server_dashboard.py:1258-1262`), and relative on purpose:
             // the base address carries the proxy prefix (`…/dash`), so an absolute path
             // would drop it and 404 at the door.
-            return "api/kanban/config"
+            return "api/plugins/kanban/config"
         case .kanbanBoards, .kanbanCreateBoard:
-            return "api/kanban/boards"
+            return "api/plugins/kanban/boards"
         case let .kanbanEditBoard(request):
-            return "api/kanban/boards/\(request.slug)"
+            return "api/plugins/kanban/boards/\(request.slug)"
         case let .kanbanArchiveBoard(request):
-            return "api/kanban/boards/\(request.slug)"
+            return "api/plugins/kanban/boards/\(request.slug)"
         case let .kanbanMakeBoardActive(request):
-            return "api/kanban/boards/\(request.slug)/switch"
+            return "api/plugins/kanban/boards/\(request.slug)/switch"
         case .kanbanDispatch:
-            return "api/kanban/dispatch"
+            return "api/plugins/kanban/dispatch"
         case .kanbanBoard:
-            return "api/kanban/board"
+            return "api/plugins/kanban/board"
         case .kanbanStats:
-            return "api/kanban/stats"
+            return "api/plugins/kanban/stats"
         case .kanbanAssignees:
-            return "api/kanban/assignees"
+            return "api/plugins/kanban/assignees"
         case .kanbanEvents:
-            return "api/kanban/events"
+            return "api/plugins/kanban/events"
         case .kanbanEventsStream:
             // The plugin tails task events over a WebSocket (`/events`); an SSE path does
             // not exist. Until that channel lands with the room stream, the board is read
             // by polling `/board`, so this case stays as a marker, not as a request.
-            return "api/kanban/board"
+            return "api/plugins/kanban/board"
         case let .kanbanCardDetail(request):
-            return "api/kanban/tasks/\(request.cardID)"
+            return "api/plugins/kanban/tasks/\(request.cardID)"
         case let .kanbanWorkerLog(request):
-            return "api/kanban/tasks/\(request.cardID)/log"
+            return "api/plugins/kanban/tasks/\(request.cardID)/log"
         case let .kanbanAddComment(request):
-            return "api/kanban/tasks/\(request.cardID)/comments"
+            return "api/plugins/kanban/tasks/\(request.cardID)/comments"
         case .kanbanCreateCard:
-            return "api/kanban/tasks"
+            return "api/plugins/kanban/tasks"
         case .kanbanBulkAction:
-            return "api/kanban/tasks/bulk"
+            return "api/plugins/kanban/tasks/bulk"
         case let .kanbanEditCard(request):
-            return "api/kanban/tasks/\(request.cardID)"
+            return "api/plugins/kanban/tasks/\(request.cardID)"
         case let .kanbanCardStatus(request):
-            return "api/kanban/tasks/\(request.cardID)"
+            return "api/plugins/kanban/tasks/\(request.cardID)"
         case let .kanbanBlockCard(request):
-            return "api/kanban/tasks/\(request.cardID)/block"
+            return "api/plugins/kanban/tasks/\(request.cardID)/block"
         case let .kanbanUnblockCard(request):
-            return "api/kanban/tasks/\(request.cardID)/unblock"
+            return "api/plugins/kanban/tasks/\(request.cardID)/unblock"
         case .kanbanAddDependency:
-            return "api/kanban/links"
+            return "api/plugins/kanban/links"
         case .kanbanRemoveDependency:
             // Same route as the add: the plugin distinguishes them by method (DELETE).
-            return "api/kanban/links"
+            return "api/plugins/kanban/links"
         case .memory:
             return "/api/memory"
         case .memoryWrite:
@@ -691,13 +691,13 @@ enum Endpoint {
             let encodedID = id.addingPercentEncoding(withAllowedCharacters: Self.pathSegmentAllowed) ?? id
             url = baseURL.appending(path: "api/sessions/\(encodedID)/messages")
         default:
-            // Kanban is a dashboard plugin, mounted under `<host>/dash/api/kanban`,
+            // Kanban is a dashboard plugin, mounted under `<host>/dash/api/plugins/kanban`,
             // and the dashboard's password login lives under `<host>/dash/auth/password-login`.
             // The app's base URL is the Hermes/webui root, where the same path answers with
             // the SPA's HTML instead of JSON — the decode then fails and the screen looks
             // dead. Unless the base already carries the proxy prefix, ask for the dashboard.
-            // 4.4.25: Kanban у WebUI живёт в /api/kanban — это не dashboard-маршрут.
-            let isDashboardRoute = path == "auth/password-login"
+            let isDashboardRoute = path.hasPrefix("api/plugins/kanban")
+                || path == "auth/password-login"
                 || path == "auth/logout"
             let mounted = isDashboardRoute
                 ? Self.kanbanMount(in: baseURL) + path
@@ -716,14 +716,11 @@ enum Endpoint {
     /// The dashboard's proxy prefix for plugin routes: empty when the base already ends
     /// in `/dash` (a link that opens the dashboard directly), `dash/` for the plain host.
     static func kanbanMount(in baseURL: URL) -> String {
-        // HERMEX-FORK 4.4.25: WebUI держит Kanban на /api/kanban/*, а не под
-        // dashboard-префиксом /dash/api/plugins/kanban/*. Запрос под /dash
-        // получал 401 (у дашборда своя сессия) — вкладка Kanban была пустой.
-        ""
+        baseURL.path.contains("/dash") ? "" : "dash/"
     }
 
     private func kanbanTaskURL(relativeTo baseURL: URL, cardID: String, suffix: String = "") -> URL {
-        let root = baseURL.appending(path: Self.kanbanMount(in: baseURL) + "api/kanban/tasks")
+        let root = baseURL.appending(path: Self.kanbanMount(in: baseURL) + "api/plugins/kanban/tasks")
         guard var components = URLComponents(url: root, resolvingAgainstBaseURL: false),
               let encodedCardID = cardID.addingPercentEncoding(withAllowedCharacters: Self.pathSegmentAllowed)
         else {
@@ -734,7 +731,7 @@ enum Endpoint {
     }
 
     private func kanbanBoardURL(relativeTo baseURL: URL, slug: String, suffix: String = "") -> URL {
-        let root = baseURL.appending(path: Self.kanbanMount(in: baseURL) + "api/kanban/boards")
+        let root = baseURL.appending(path: Self.kanbanMount(in: baseURL) + "api/plugins/kanban/boards")
         guard var components = URLComponents(url: root, resolvingAgainstBaseURL: false),
               let encodedSlug = slug.addingPercentEncoding(withAllowedCharacters: Self.pathSegmentAllowed)
         else {
