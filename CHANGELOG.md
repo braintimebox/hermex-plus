@@ -1,3 +1,16 @@
+## 4.4.27 — Kanban через WebUI; профиль из `is_default`
+
+- **Kanban.** Вкладка ходила на `/dash/api/plugins/kanban/config` и получала **401**
+  (у дашборда своя сессия, WebUI её не принимает). WebUI держит Kanban в корне —
+  `/api/kanban/{config,boards,tasks,links,dispatch,stats,events,assignees}` — и
+  отдаёт `columns`, которых у dashboard-плагина не было (поэтому Kanban выглядел
+  пустым). Переведено 26 путей, `kanbanMount` больше не добавляет `dash/`, Kanban
+  исключён из dashboard-маршрутов.
+- **Профиль.** Авто-переключение при пустом активном профиле было прибито к имени
+  `default`. Теперь берётся профиль, который сервер помечает `is_default` (корневой
+  `~/.hermes`), с `default` как запасным. Переименование корневого профиля больше
+  не оставит приложение на несуществующем имени.
+
 ## 4.4.26 — боты включены по умолчанию
 
 Bot Mode был opt-in: ключ `botMode.isEnabled` читался через `defaults.bool`, а
