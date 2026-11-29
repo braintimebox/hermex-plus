@@ -122,6 +122,34 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(withoutStamp(stored), ChatDraft(settings: settings))
     }
 
+    /// Regression: a successful send must consume the draft even when the composer
+    /// holds exactly the submitted text. Hydration re-reads the durable draft while
+    /// the request is in flight, so the composer is non-empty at resolve time without
+    /// the user having typed anything — the old `current.isEmpty` test treated that
+    /// as "edited during send", kept the message in the field and left it in the
+    /// store, so reopening the chat restored the sent text as a draft.
+    func testSuccessfulSendConsumesDraftWhenHydrationRestoredTheSameText() async {
+        let store = ChatDraftStore(
+            persistence: RecordingChatDraftPersistence(),
+            debounceDuration: .seconds(10)
+        )
+        let key = ChatDraftKey(serverID: "https://example.com", context: .session("chat-1"))
+        let submitted = ComposerDraftContent(text: "Question", quotes: [])
+        store.setContent(submitted, for: key)
+
+        let resolved = store.resolveSubmission(
+            submitted: submitted,
+            current: submitted,
+            didStart: true,
+            draftWasEdited: false,
+            for: key
+        )
+
+        XCTAssertEqual(resolved, .empty, "the sent text must not stay in the composer")
+        let stored = await store.draft(for: key)
+        XCTAssertEqual(stored?.text, "", "the durable draft must be consumed too")
+    }
+
     func testActiveStreamConsumptionClearsQuoteSnapshotUnlessComposerRevisionChanged() async {
         let store = ChatDraftStore(
             persistence: RecordingChatDraftPersistence(),

@@ -726,7 +726,14 @@ final class ChatDraftStore {
         guard !draftWasEdited else { return current }
 
         if didStart {
-            if current.isEmpty {
+            // A composer that holds exactly what was submitted proves nothing was
+            // typed during the send. This happens for real: hydration re-reads the
+            // durable draft during the await and puts the just-sent text back, so
+            // the old `current.isEmpty` test alone left the message in the field
+            // AND left it in the store — reopening the chat restored it again.
+            // Equality with `submitted` is the discriminator, the same one
+            // `resolveConsumedInput` already uses.
+            if current.isEmpty || current == submitted {
                 // Content is consumed by the accepted send; applicable settings
                 // stay so the context keeps them.
                 updateDraft(for: key) { draft in
@@ -734,6 +741,7 @@ final class ChatDraftStore {
                     draft.quotes = []
                     draft.attachments = []
                 }
+                return .empty
             }
             return current
         }
