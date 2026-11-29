@@ -72,11 +72,14 @@ final class ScrollSessionTracker {
         finishedMonoMs = nowMs
 
         let duration = max(1, (finishedMonoMs ?? startedMonoMs) - startedMonoMs)
-        let stats = MainThreadWatchdog.shared.frameStats(sinceMonoMs: startedMonoMs)
+        // FrameTimeMonitor owns the display link and the frame log; the watchdog
+        // is a different class and has no frame history.
+        let stats = FrameTimeMonitor.shared.frameStats(sinceMonoMs: startedMonoMs)
 
         HermexLogger.shared.log(
             type: "scroll.session",
             durationMs: duration,
+            message: "scroll \(Int(distancePx))px \(stats.hitches)/\(stats.frames) hitches",
             extras: [
                 "distancePx": Int(distancePx),
                 "velocityMaxPxPerSec": Int(maxVelocityPxPerSec),

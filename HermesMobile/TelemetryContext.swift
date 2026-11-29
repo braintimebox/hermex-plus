@@ -136,7 +136,7 @@ final class TelemetryContext {
         let level = UIDevice.current.batteryLevel
         let bucket = level < 0 ? -1 : Int(level * 10)
         lock.lock()
-        lastSentFingerprint = "\(network.rawValue)|\(thermalString())|\(ProcessInfo.processInfo.isLowPowerModeEnabled)|\(bucket)"
+        lastSentFingerprint = "\(network.rawValue)|\(Self.thermalString())|\(ProcessInfo.processInfo.isLowPowerModeEnabled)|\(bucket)"
         lock.unlock()
 
         HermexLogger.shared.log(
@@ -149,7 +149,7 @@ final class TelemetryContext {
                 "screenMaxHz": UIScreen.main.maximumFramesPerSecond,
                 "physicalMemoryMB": Int(ProcessInfo.processInfo.physicalMemory / 1_048_576),
                 "network": network.rawValue,
-                "thermal": thermalString(),
+                "thermal": Self.thermalString(),
                 "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
                 "batteryBucket": bucket,
             ]
