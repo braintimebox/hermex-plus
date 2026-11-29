@@ -391,7 +391,7 @@ final class APIClientWorkspaceFileTests: APIClientTestCase {
 
     func testDirectoryListDecodesUpstreamEntries() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/list")
+            XCTAssertEqual(request.url?.path, "/api/files")
 
             let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
             let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value) })
@@ -423,7 +423,7 @@ final class APIClientWorkspaceFileTests: APIClientTestCase {
 
     func testDirectoryListBuildsNestedPathQuery() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/list")
+            XCTAssertEqual(request.url?.path, "/api/files")
 
             let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
             let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value) })

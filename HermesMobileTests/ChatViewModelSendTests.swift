@@ -9413,7 +9413,7 @@ final class ChatViewModelSendTests: XCTestCase {
     func testARestoredDraftReferenceIsConfirmedAgainstTheWorkspace() async throws {
         let listed = LockedStrings()
         let viewModel = try makeViewModel { [self] request in
-            XCTAssertEqual(request.url?.path, "/api/list")
+            XCTAssertEqual(request.url?.path, "/api/files")
             let path = listedPath(in: request)
             listed.append(path)
             return apiTestJSONResponse(try XCTUnwrap(fileListingJSON(for: path)), for: request)

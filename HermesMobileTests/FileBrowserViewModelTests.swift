@@ -86,7 +86,7 @@ final class FileBrowserViewModelTests: APIClientTestCase {
 
     private func makeListingClient(log: RequestLog) -> APIClient {
         makeClient { [self] request in
-            XCTAssertEqual(request.url?.path, "/api/list")
+            XCTAssertEqual(request.url?.path, "/api/files")
             let path = listedPath(in: request)
             log.record(path)
             if log.shouldFail(path) {

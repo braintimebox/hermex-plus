@@ -160,14 +160,14 @@ final class ContractReadinessTests: XCTestCase {
                 name: "directory list root",
                 method: "GET",
                 endpoint: .directoryList(sessionID: "session-123", path: nil),
-                path: "/api/list",
+                path: "/api/files",
                 query: ["session_id": "session-123"]
             ),
             .init(
                 name: "directory list nested",
                 method: "GET",
                 endpoint: .directoryList(sessionID: "session-123", path: "Sources/App.swift"),
-                path: "/api/list",
+                path: "/api/files",
                 query: ["session_id": "session-123", "path": "Sources/App.swift"]
             ),
             .init(
