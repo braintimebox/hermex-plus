@@ -61,6 +61,9 @@ final class CachedSession {
     func apply(_ session: SessionSummary, cachedAt: Date = Date()) {
         title = session.title
         workspace = session.workspace
+        // P0.5: sessions belong to a profile; persisting it lets the reader scope
+        // the cache instead of showing another profile's list after a switch.
+        profile = session.profile
         model = session.model
         modelProvider = session.modelProvider
         messageCount = session.messageCount

@@ -28,6 +28,7 @@ enum CacheStore {
     @MainActor
     static func cachedSessions(
         serverURL: URL,
+        profile: String? = nil,
         in context: ModelContext,
         now: Date = Date()
     ) throws -> [SessionSummary] {
@@ -52,7 +53,17 @@ enum CacheStore {
         let fetched = try context.fetch(descriptor).filter { $0.archived != true }
         let fresh = fetched.filter { $0.expiresAt > now }
         let chosen = fresh.isEmpty ? fetched : fresh
-        return chosen.map(SessionSummary.init(cachedSession:))
+        // P0.5: scope by profile. Rows cached before this change carry `profile == nil`;
+        // they are used ONLY when no profile-scoped rows exist, so cache-first keeps
+        // working right after the upgrade instead of flashing an empty list.
+        let scoped: [CachedSession]
+        if let profile, !profile.isEmpty {
+            let matching = chosen.filter { $0.profile == profile }
+            scoped = matching.isEmpty ? chosen.filter { $0.profile == nil } : matching
+        } else {
+            scoped = chosen
+        }
+        return scoped.map(SessionSummary.init(cachedSession:))
     }
 
     @MainActor

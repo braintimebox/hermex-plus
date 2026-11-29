@@ -112,6 +112,20 @@ final class SessionListViewModel {
     private(set) var remoteContentSearchExcerpts: [String: String] = [:]
     private var activeRemoteSearchQuery: String?
     private var sessionOpenGeneration = 0
+    /// HERMEX-FORK (P0.3): guards against applying a response that belongs to an
+    /// older server/profile context. `isLoading`/`isLoadingMoreSessions` only stop
+    /// *parallel* starts; they do not stop a late answer from overwriting the list
+    /// after a profile switch. Every `load()` bumps this token; every apply checks it.
+    @ObservationIgnored private var contextGeneration = 0
+
+    private func beginContextGeneration() -> Int {
+        contextGeneration += 1
+        return contextGeneration
+    }
+
+    private func isCurrentContext(_ token: Int) -> Bool {
+        token == contextGeneration
+    }
 
     private let client: APIClient
     private let sessionMutator: SessionMutator
@@ -264,6 +278,7 @@ final class SessionListViewModel {
         lastError = nil
         isOffline = false
         defer { isLoading = false }
+        let generation = beginContextGeneration()
 
         // 4.4.28: авто-переключение профиля опиралось на `activeProfileName`, а он
         // пуст при первом открытии экрана — условие не срабатывало, и список
@@ -284,7 +299,7 @@ final class SessionListViewModel {
         let cachedSessions: [SessionSummary]
         if let modelContext {
             cachedSessions = await Task { @MainActor in
-                ((try? CacheStore.cachedSessions(serverURL: server, in: modelContext)) ?? [])
+                ((try? CacheStore.cachedSessions(serverURL: server, profile: activeProfileName, in: modelContext)) ?? [])
                     .filter(\.shouldAppearInSessionList)
             }.value
         } else {
@@ -309,6 +324,8 @@ final class SessionListViewModel {
             // профиль против выбора пользователя. Активный профиль — это
             // серверное состояние: показываем его как есть, меняем только по
             // явному действию пользователя.
+            // P0.3: a late answer from an older context must not overwrite the list.
+            guard isCurrentContext(generation) else { return false }
             applySessions(visibleSessions, archivedCount: response.archivedCount, animation: animation)
             sessionsTotal = response.total
             loadedSessionOffset = (response.sessions ?? []).count
@@ -344,7 +361,7 @@ final class SessionListViewModel {
             )
             if CacheFallbackPolicy.shouldUseCache(for: error), let modelContext {
                 do {
-                    let cachedSessions = try CacheStore.cachedSessions(serverURL: server, in: modelContext)
+                    let cachedSessions = try CacheStore.cachedSessions(serverURL: server, profile: activeProfileName, in: modelContext)
                         .filter(\.shouldAppearInSessionList)
                     if !cachedSessions.isEmpty {
                         sessions = cachedSessions
@@ -417,6 +434,8 @@ final class SessionListViewModel {
 
         isLoadingMoreSessions = true
         defer { isLoadingMoreSessions = false }
+        // P0.3: pagination must belong to the same context it started in.
+        let generation = contextGeneration
 
         // Одна догрузка = до нескольких страниц: если страница целиком
         // известна (сдвиг order=recent), идём дальше, но не больше 5 раз.
@@ -444,6 +463,7 @@ final class SessionListViewModel {
                 let known = Set(sessions.map { $0.id })
                 let fresh = page.filter { !known.contains($0.id) }
                 guard !fresh.isEmpty else { continue }
+                guard isCurrentContext(generation), !Task.isCancelled else { return }
                 applySessions(sessions + fresh, archivedCount: nil, animation: .default)
                 return
             } catch {
@@ -759,7 +779,7 @@ final class SessionListViewModel {
 
         if let modelContext {
             do {
-                if let cachedSession = try CacheStore.cachedSessions(serverURL: server, in: modelContext)
+                if let cachedSession = try CacheStore.cachedSessions(serverURL: server, profile: activeProfileName, in: modelContext)
                     .first(where: { $0.sessionId == sessionID }) {
                     return cachedSession
                 }
@@ -1119,9 +1139,12 @@ final class SessionListViewModel {
         actionErrorMessage = nil
         lastError = nil
         defer { isLoadingProjects = false }
+        // P0.3: projects belong to the profile context too.
+        let generation = contextGeneration
 
         do {
             let response = try await client.projects()
+            guard isCurrentContext(generation) else { return }
             projects = response.projects ?? []
         } catch {
             guard !isCancellationError(error) else { return }
