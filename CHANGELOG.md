@@ -1,3 +1,19 @@
+## 4.5.4 — честный счётчик Stop everyone
+
+- **`Stop everyone (N)` показывает остановимые задачи, а не число участников комнаты.**
+  Раньше подпись брала `room.members.count`, поэтому комната с пятью ботами и без
+  единой работающей задачи всё равно предлагала «Stop everyone (5)» — пользователь
+  читал это как пять активных задач. Теперь число берётся из серверного snapshot:
+  `counts.queued + counts.running` (`BotGroupRoom.stoppable`), то же значение, по
+  которому уже проверяется `mayStop`. При нуле счётчик не печатается.
+- `BotRoomRowView` и `BotRoomEventView` получают `stoppableCount` явно; источник —
+  `BotRoomReader.status.stoppable`.
+
+Документы: `docs/AUDIT-STATE-SYNC-ROOT-CAUSE.md`,
+`docs/FIX-DELEGATION-LIFECYCLE.md`, `docs/FIX-WEBSOCKET-RECOVERY.md`,
+`docs/FIX-APPROVAL-PERSISTENCE.md`, `docs/REPORT-STATE-SYNC-VERIFICATION.md`,
+`docs/PRODUCTIVITY-BY-DESIGN-RELIABILITY-BASELINE.md`.
+
 ## 4.5.3 — Telemetry Evolution: слепые зоны, память, эксперимент кэша
 
 - **HeavyOperationTracker: стек вместо одной пары.** Вложенный `begin` больше не

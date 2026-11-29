@@ -112,7 +112,8 @@ VStack(spacing: 16) {
             cacheNamespace: "\(reader.key.server.absoluteString)|bot-room:\(reader.room.id)",
             onOpenThread: { selectedThread = $0 },
             onStopEveryone: { Task { await reader.stop() } },
-            canStopEveryone: reader.mayStop
+            canStopEveryone: reader.mayStop,
+            stoppableCount: reader.status.stoppable
         )
     }
     if let echo = pendingEcho {
@@ -662,6 +663,8 @@ private struct BotRoomEventView: View {
     /// Stops the whole room. There is no per-member cancel: `groups.stop` takes
     /// `{room_id, cancel_id}` and no `member_id` (`hosted_room_service.py:985`).
     let canStopEveryone: Bool
+    /// Host-reported stoppable turn count; see `BotRoomRowView.stoppableCount`.
+    let stoppableCount: Int
     let onStopEveryone: () -> Void
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @State private var responseIsVisible = false
@@ -731,9 +734,15 @@ private struct BotRoomEventView: View {
 
     /// "Stop everyone (3)" — the count is the point: the tap ends every turn in the room,
     /// and saying so is cheaper than a user discovering it afterwards.
+    ///
+    /// The number is the host's stoppable count, not the room's member list. Printing
+    /// `room.members.count` meant a resting room with five bots still read "Stop
+    /// everyone (5)", which the user rightly read as five tasks running. With nothing
+    /// stoppable the count is dropped instead of printed as "(0)".
     private var stopLabel: String {
-        let count = room.members.count
-        return String(localized: "Stop everyone (\(count))")
+        stoppableCount > 0
+            ? String(localized: "Stop everyone (\(stoppableCount))")
+            : String(localized: "Stop everyone")
     }
 
     private var messageText: String { event.payload["text"].text ?? "" }
@@ -902,6 +911,13 @@ private struct BotRoomRowView: View {
     /// button says "stops everyone" instead of pretending to be precise.
     let onStopEveryone: () -> Void
     let canStopEveryone: Bool
+    /// How many turns the HOST says can be stopped (`counts.queued + counts.running`).
+    ///
+    /// The button used to print `room.members.count`, which is the number of bots in
+    /// the room and never changes while the room rests — so a room with five members
+    /// and nothing running still offered "Stop everyone (5)". The count is now the
+    /// server's own stoppable figure, the same value `mayStop` gates on.
+    let stoppableCount: Int
 
     var body: some View {
         VStack(spacing: 16) {
@@ -922,6 +938,7 @@ private struct BotRoomRowView: View {
                     avatars: avatars,
                     transcriptMediaCacheNamespace: cacheNamespace,
                     canStopEveryone: canStopEveryone,
+                    stoppableCount: stoppableCount,
                     onStopEveryone: onStopEveryone
                 )
             }
