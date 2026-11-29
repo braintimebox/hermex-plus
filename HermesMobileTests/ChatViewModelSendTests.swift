@@ -9538,7 +9538,7 @@ final class ChatViewModelSendTests: XCTestCase {
                   }
                 }
                 """, for: request)
-            case "/api/list":
+            case "/api/files":
                 let path = listedPath(in: request)
                 return apiTestJSONResponse(try XCTUnwrap(fileListingJSON(for: path)), for: request)
             default:
@@ -9579,7 +9579,7 @@ final class ChatViewModelSendTests: XCTestCase {
     func testAWorkspaceChangeDropsConfirmedFileChipsAndAsksAgain() async throws {
         let listed = LockedStrings()
         let viewModel = try makeViewModel { [self] request in
-            guard request.url?.path == "/api/list" else {
+            guard request.url?.path == "/api/files" else {
                 return apiTestJSONResponse(#"""
                 {"session": {"session_id": "session-abc", "workspace": "/tmp/other", "model": "gpt-5.4"}}
                 """#, for: request)
@@ -9620,7 +9620,7 @@ final class ChatViewModelSendTests: XCTestCase {
         let releaseListing = DispatchSemaphore(value: 0)
 
         let viewModel = try makeViewModel { [self] request in
-            guard request.url?.path == "/api/list" else {
+            guard request.url?.path == "/api/files" else {
                 return apiTestJSONResponse(#"""
                 {"session": {"session_id": "session-abc", "workspace": "/tmp/other", "model": "gpt-5.4"}}
                 """#, for: request)
@@ -9710,7 +9710,7 @@ final class ChatViewModelSendTests: XCTestCase {
                   }
                 }
                 """, for: request)
-            case "/api/list":
+            case "/api/files":
                 let path = listedPath(in: request)
                 return apiTestJSONResponse(try XCTUnwrap(fileListingJSON(for: path)), for: request)
             default:
