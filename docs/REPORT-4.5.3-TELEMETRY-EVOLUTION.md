@@ -8,10 +8,20 @@
 
 ## 1. Категории статуса
 
-### A. Implemented / syntax verified
+### A. Implemented / compiled (CI verified)
 
-Синтаксис проверен реальным парсером `tree-sitter-swift` (не grep): 0 узлов `ERROR`.
-**Типы не проверены** — на хосте нет Swift-тулчейна, компилятор работает только в CI.
+`unit-build: success` — **типы проверены компилятором**, не только синтаксис.
+`Package IPA: success`. Run `46287954325`, SHA `96f4c6dc`, версия 4.5.3.
+
+Две ошибки компиляции были найдены CI и исправлены отдельными коммитами:
+1. `ChatTranscriptView.swift:510` — `content` у `ChatMessage` опциональный; пробе нужен
+   только размер для корреляции, поэтому `content?.count ?? 0` (коммит `c0ee32da`).
+2. `HeavyOperationTrackerNestingTests` — не хватало `@testable import HermesMobile`
+   (коммит `96f4c6dc`).
+
+### A0. Implemented / syntax verified (до компиляции)
+
+Синтаксис проверен парсером `tree-sitter-swift`: 0 узлов `ERROR`.
 
 | # | Изменение | Файл | Дефект/задача |
 |---|---|---|---|
