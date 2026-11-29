@@ -74,7 +74,16 @@ final class HermexLogger {
     private var pendingRetry: DispatchWorkItem?
     /// Current send batch size; shrinks on 413 and recovers on success.
     private var batchLimit = 20
+    /// Last known foreground state, refreshed on the main thread by the
+    /// lifecycle observers below.
+    ///
+    /// `log()` runs on a private serial queue, and `UIApplication.shared` is a
+    /// main-thread API: reading `applicationState` there was an off-main UIKit
+    /// call on every single event. The state is now captured where it is legal
+    /// to read it and only read from the queue.
+    private var cachedIsForeground = false
     private var activationObserver: NSObjectProtocol?
+    private var deactivationObserver: NSObjectProtocol?
 
     public enum UserAction: String {
         case send, scroll, openChat, switchServer
@@ -122,13 +131,32 @@ final class HermexLogger {
             // Back in the foreground: a network that was gone may be back. Uses
             // the app's existing lifecycle notification — no new reachability
             // infrastructure.
-            self?.queue.async { self?.retryNow() }
+            self?.queue.async {
+                self?.cachedIsForeground = true
+                self?.retryNow()
+            }
+        }
+        // The mirror of the observer above: without it the cached flag would stay
+        // true after backgrounding and every later event would claim foreground.
+        deactivationObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.queue.async { self?.cachedIsForeground = false }
+        }
+        // Seed from the main thread, where reading it is legal.
+        if Thread.isMainThread {
+            cachedIsForeground = UIApplication.shared.applicationState == .active
         }
     }
 
     deinit {
         if let activationObserver {
             NotificationCenter.default.removeObserver(activationObserver)
+        }
+        if let deactivationObserver {
+            NotificationCenter.default.removeObserver(deactivationObserver)
         }
     }
 
@@ -195,7 +223,7 @@ final class HermexLogger {
                 "seqNo": seqNo,
                 // Background matters for attribution of every timing: a stall in
                 // the background is a different defect from one in the foreground.
-                "background": UIApplication.shared.applicationState != .active,
+                "background": !cachedIsForeground,
             ]
             if let durationMs { event["durationMs"] = durationMs }
             if let screen { event["screen"] = screen }
@@ -212,7 +240,7 @@ final class HermexLogger {
             }
             if type == "freeze" {
                 event["lastEvents"] = recentEvents
-                event["foreground"] = UIApplication.shared.applicationState == .active
+                event["foreground"] = cachedIsForeground
                 event["suppressedDuplicates"] = suppressedDuplicates
             }
 

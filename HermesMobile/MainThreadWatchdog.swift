@@ -9,8 +9,13 @@ import Darwin
 /// begin/end — when a freeze fires, the snapshot tells us what was in flight.
 enum HeavyOperationTracker {
     private static let lock = NSLock()
-    private static var currentLabel: String?
-    private static var currentStart: Date?
+    /// A STACK, not a single slot. With a single `(label, start)` pair a nested
+    /// `begin` overwrote the outer label and the inner `end()` cleared it
+    /// entirely, so the operation a freeze was actually inside could vanish
+    /// exactly when nesting happened — `Transcript.apply` → `CacheStore.read`
+    /// being the everyday case. The top of the stack is what a freeze report
+    /// should name; the outer labels stay available for attribution.
+    private static var stack: [(label: String, startedAt: Date)] = []
 
     /// HERMEX-FORK: 3.9.65 — main thread only.
     ///
@@ -25,16 +30,14 @@ enum HeavyOperationTracker {
     static func begin(_ label: String) {
         guard Thread.isMainThread else { return }
         lock.lock()
-        currentLabel = label
-        currentStart = Date()
+        stack.append((label, Date()))
         lock.unlock()
     }
 
     static func end() {
         guard Thread.isMainThread else { return }
         lock.lock()
-        currentLabel = nil
-        currentStart = nil
+        _ = stack.popLast()
         lock.unlock()
     }
 
@@ -42,7 +45,16 @@ enum HeavyOperationTracker {
     static var currentLabelForTesting: String? {
         lock.lock()
         defer { lock.unlock() }
-        return currentLabel
+        return stack.last?.label
+    }
+
+    /// Deepest label plus the labels enclosing it, outermost first. Read by the
+    /// freeze report so a nested stall is attributable at every level, not only
+    /// at the innermost one.
+    static var currentPathForTesting: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return stack.map(\.label)
     }
 
     /// HERMES-FORK: instrumented operation labels. Each label tells freeze
@@ -70,11 +82,19 @@ enum HeavyOperationTracker {
     }
 
     /// "Label (123ms)" while an operation is in flight, else nil.
+    /// With nesting, names the innermost label and lists the enclosing path, so
+    /// a freeze inside `CacheStore.read` that was itself inside
+    /// `Transcript.apply` reports both instead of losing the outer one.
     static func snapshot() -> String? {
         lock.lock()
         defer { lock.unlock() }
-        guard let label = currentLabel, let start = currentStart else { return nil }
-        return "\(label) (\(Int(Date().timeIntervalSince(start) * 1000))ms)"
+        guard let top = stack.last else { return nil }
+        let elapsed = Int(Date().timeIntervalSince(top.startedAt) * 1000)
+        if stack.count == 1 {
+            return "\(top.label) (\(elapsed)ms)"
+        }
+        let path = stack.map(\.label).joined(separator: " > ")
+        return "\(top.label) (\(elapsed)ms) [\(path)]"
     }
 }
 
@@ -92,6 +112,61 @@ enum MemoryFootprint {
         }
         guard kr == KERN_SUCCESS else { return nil }
         return info.phys_footprint
+    }
+
+    /// Peak footprint observed since launch, as far as this process can tell.
+    ///
+    /// `phys_footprint` is the number jetsam acts on, but the peak is not exposed
+    /// by a public API — this tracks the maximum observed at sample points, so it
+    /// is a floor on the true peak, not the kernel's own maximum.
+    private static let peakLock = NSLock()
+    private nonisolated(unsafe) static var observedPeak: UInt64 = 0
+
+    static func notePeak(_ bytes: UInt64) {
+        peakLock.lock()
+        if bytes > observedPeak { observedPeak = bytes }
+        peakLock.unlock()
+    }
+
+    static var peakBytesObserved: UInt64 {
+        peakLock.lock()
+        defer { peakLock.unlock() }
+        return observedPeak
+    }
+
+    /// Samples the footprint at a scenario boundary and reports it through the
+    /// existing logger. Main-thread safe and allocation-light: one syscall plus
+    /// one dictionary, no formatting work unless the logger batches later.
+    ///
+    /// Called at boundaries only (session open, stream end, scroll end, profile
+    /// switch) — never per frame — so the measurement cannot become the load it
+    /// is trying to measure.
+    static func sample(_ scenario: String, messages: Int) {
+        guard let bytes = currentBytes() else { return }
+        notePeak(bytes)
+        HermexLogger.shared.log(
+            type: "memory.sample",
+            message: "memory \(bytes / 1_048_576)MB scenario=\(scenario) messages=\(messages)",
+            extras: [
+                "scenario": scenario,
+                "footprintBytes": Int(bytes),
+                "peakBytes": Int(peakBytesObserved),
+                "messages": messages,
+            ]
+        )
+    }
+}
+
+/// 4.5.3 — one flag for the cache-contention experiment (§5).
+///
+/// Scenario A leaves it unset; Scenario B sets `hermex.cacheWriteDisabled` to
+/// true. Only the message writer consults it; reads are untouched, so an ON/OFF
+/// comparison isolates I/O contention instead of changing what the UI displays.
+enum CacheWriteExperiment {
+    static let userDefaultsKey = "hermex.cacheWriteDisabled"
+
+    static var isDisabled: Bool {
+        UserDefaults.standard.bool(forKey: userDefaultsKey)
     }
 }
 
