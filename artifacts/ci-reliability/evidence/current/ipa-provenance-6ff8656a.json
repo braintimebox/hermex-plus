@@ -1,0 +1,15 @@
+{
+  "ipa_file": "HermexPlus-4.5.4.ipa",
+  "bytes": 54007375,
+  "sha256": "b21bb0de2fd1592cbfbba0caceacd4300e971431384129ce038d2860a3d477b2",
+  "bundle_id": "com.braintimebox.hermexplus",
+  "version": "4.5.4",
+  "build": "202611292050",
+  "commit_sha": "6ff8656a",
+  "workflow_run": "46312852635",
+  "build_configuration": "Release (device), CODE_SIGNING_ALLOWED=NO",
+  "build_success": true,
+  "ipa_package_success": true,
+  "code_signed": false,
+  "device_runtime_verified": false
+}
