@@ -301,12 +301,17 @@ final class SessionListViewModel {
             // 4.4.23: WebUI отдаёт сессии только активного профиля. Если активным
             // остался служебный профиль (например `coder`), а переписка лежит в
             // `default`, экран выглядел пустым при 70 доступных сессиях.
+            // Целевой профиль берём не строкой «default», а тем, который сервер
+            // помечает дефолтным (is_default = корневой профиль ~/.hermes). Так
+            // переименование дефолта на сервере не оставит приложение на старом.
+            let preferredProfile = Self.nonEmpty(profileOptions.first { $0.isDefault == true }?.name)
+                ?? "default"
             if visibleSessions.isEmpty,
                !didAutoSwitchToDefaultProfile,
                let active = Self.nonEmpty(activeProfileName),
-               active != "default" {
+               active != preferredProfile {
                 didAutoSwitchToDefaultProfile = true
-                if let reconciled = try? await client.switchProfile(name: "default"),
+                if let reconciled = try? await client.switchProfile(name: preferredProfile),
                    Self.nonEmpty(reconciled.error) == nil {
                     loadedSessionOffset = 0
                     sessionsTotal = nil
