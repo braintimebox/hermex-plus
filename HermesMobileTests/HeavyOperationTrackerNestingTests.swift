@@ -1,4 +1,5 @@
 import XCTest
+@testable import HermesMobile
 
 /// 4.5.3 §8.1 — nested heavy operations must not lose the outer label.
 ///
