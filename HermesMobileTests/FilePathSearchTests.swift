@@ -48,7 +48,10 @@ final class FilePathSearchTests: APIClientTestCase {
 
     private func makeListingClient(log: RequestLog, failingPaths: Set<String> = []) -> APIClient {
         makeClient { [self] request in
-            XCTAssertEqual(request.url?.path, "/api/list")
+            // The server serves listings at /api/files (hermes_cli/web_routers/files.py:743
+            // `@router.get("/api/files")`); /api/list does not exist. The assertion used to
+            // name /api/list, so every listing test failed against a correct client.
+            XCTAssertEqual(request.url?.path, "/api/files")
             let path = listedPath(in: request)
             log.record(path)
             if failingPaths.contains(path) {

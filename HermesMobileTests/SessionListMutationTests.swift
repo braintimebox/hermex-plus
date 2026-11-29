@@ -127,6 +127,15 @@ final class SessionListMutationTests: XCTestCase {
                 )
                 return (try XCTUnwrap(response), Data(#"{"error":"boom"}"#.utf8))
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -401,6 +410,15 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -443,6 +461,15 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -477,6 +504,15 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -518,6 +554,15 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -612,6 +657,15 @@ final class SessionListMutationTests: XCTestCase {
                 )
                 return (try XCTUnwrap(response), Data(#"{"error":"switch failed"}"#.utf8))
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -646,6 +700,15 @@ final class SessionListMutationTests: XCTestCase {
                 )
                 return (try XCTUnwrap(response), Data(#"{"error":"profile failed"}"#.utf8))
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -741,6 +804,15 @@ final class SessionListMutationTests: XCTestCase {
                 // (see SessionRowAttentionStateTests); nothing is pending here.
                 return apiTestJSONResponse(#"{"pending": null}"#, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -768,6 +840,15 @@ final class SessionListMutationTests: XCTestCase {
                 )
                 return (try XCTUnwrap(response), Data(#"{"error":"unauthorized"}"#.utf8))
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -817,6 +898,15 @@ final class SessionListMutationTests: XCTestCase {
                 XCTAssertEqual(body["session_id"] as? String, "session-abc")
                 return apiTestJSONResponse(#"{"ok": true}"#, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -913,6 +1003,15 @@ final class SessionListMutationTests: XCTestCase {
 
                 return apiTestJSONResponse(#"{"ok": true}"#, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -1240,6 +1339,15 @@ final class SessionListMutationTests: XCTestCase {
                 )
                 return (try XCTUnwrap(response), Data(#"{"error":"move failed"}"#.utf8))
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -1702,6 +1810,15 @@ final class SessionListMutationTests: XCTestCase {
                 )
                 return (try XCTUnwrap(response), Data(#"{"error":"delete failed"}"#.utf8))
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -1747,6 +1864,15 @@ final class SessionListMutationTests: XCTestCase {
                 )
                 return (try XCTUnwrap(response), Data(#"{"error":"archive failed"}"#.utf8))
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -1787,6 +1913,15 @@ final class SessionListMutationTests: XCTestCase {
                 XCTAssertEqual(body["archived"] as? Bool, true)
                 return apiTestJSONResponse(#"{"ok": true}"#, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -1822,6 +1957,15 @@ final class SessionListMutationTests: XCTestCase {
                 XCTAssertEqual(body["archived"] as? Bool, false)
                 return apiTestJSONResponse(#"{"ok": true}"#, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -1861,6 +2005,15 @@ final class SessionListMutationTests: XCTestCase {
                 )
                 return (try XCTUnwrap(response), Data(#"{"error":"unarchive failed"}"#.utf8))
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -1895,6 +2048,15 @@ final class SessionListMutationTests: XCTestCase {
                 )
                 return (try XCTUnwrap(response), Data(#"{"error":"\#(serverMessage)"}"#.utf8))
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -1922,6 +2084,15 @@ final class SessionListMutationTests: XCTestCase {
             case "/api/session/archive":
                 return apiTestJSONResponse(#"{"ok": false, "error": "Session not writable"}"#, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -1948,6 +2119,15 @@ final class SessionListMutationTests: XCTestCase {
             case "/api/session/archive":
                 return apiTestJSONResponse(#"{"ok": false}"#, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -2037,6 +2217,15 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -2111,6 +2300,15 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -2189,6 +2387,15 @@ final class SessionListMutationTests: XCTestCase {
                 XCTFail("Unexpected search query: \(searchQuery)")
                 throw URLError(.badURL)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -2250,6 +2457,15 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -2485,6 +2701,15 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -2640,6 +2865,15 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -2692,6 +2926,15 @@ final class SessionListMutationTests: XCTestCase {
             case "/api/session":
                 throw URLError(.cannotFindHost)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -2733,6 +2976,15 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -3117,6 +3369,15 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
@@ -3208,6 +3469,15 @@ final class SessionListMutationTests: XCTestCase {
                 }
                 """, for: request)
             default:
+                // SessionListViewModel.load() refreshes the profile list before the
+                // sessions call, so /api/profiles is always the first request. A mock
+                // that only knows /api/sessions therefore failed for a reason unrelated
+                // to the behaviour under test (35 assertions in CI). The client decodes
+                // `profiles` tolerantly, so an `{"ok": true}` body leaves the options
+                // untouched.
+                if request.url?.path == "/api/profiles" {
+                    return apiTestJSONResponse(#"{"ok": true}"#, for: request)
+                }
                 XCTFail("Unexpected request path: \(request.url?.path ?? "nil")")
                 throw URLError(.badURL)
             }
