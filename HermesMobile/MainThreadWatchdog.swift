@@ -658,7 +658,6 @@ final class FrameTimeMonitor: NSObject {
         // higher rates: stream frames >33 ms went 7.61% (3.9.68) -> 17.37%
         // (3.9.70) with frameAvg 43-66 ms per commit. Restore the previous
         // default pacing until the frame budget is actually freed.
-        link.add(to: .main, forMode: .common)
         // 4.5.1: preferredFrameRateRange RESTORED — but only on the meter, and
         // for a reason the 3.9.71 revert did not know about: without a range a
         // CADisplayLink ticks at ~60 Hz on a ProMotion phone, so every frame
@@ -669,7 +668,10 @@ final class FrameTimeMonitor: NSObject {
         // not meet the budget, so frames >33 ms doubled. Now the range is set
         // to observe, not to wish: measured frames reveal whether the budget is
         // met, and `meterHz` records the rate the link actually ran at.
+        // Set BEFORE add(to:) — the range describes the link's schedule, so it
+        // must be in place when the run loop first arms it.
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
         displayLink = link
         logDeviceContextOnce()
     }
