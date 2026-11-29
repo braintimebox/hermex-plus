@@ -659,6 +659,17 @@ final class FrameTimeMonitor: NSObject {
         // (3.9.70) with frameAvg 43-66 ms per commit. Restore the previous
         // default pacing until the frame budget is actually freed.
         link.add(to: .main, forMode: .common)
+        // 4.5.1: preferredFrameRateRange RESTORED — but only on the meter, and
+        // for a reason the 3.9.71 revert did not know about: without a range a
+        // CADisplayLink ticks at ~60 Hz on a ProMotion phone, so every frame
+        // histogram bucket below 8.33 ms stays at 0.00% and the telemetry is
+        // blind to 120 Hz by construction (4.2.1 -> 4.5.0: 0.00-0.10% <8.33 ms
+        // on a 120 Hz device). The 3.9.70 pacing regression is a separate
+        // phenomenon: that build asked for 60...120 while the pipeline could
+        // not meet the budget, so frames >33 ms doubled. Now the range is set
+        // to observe, not to wish: measured frames reveal whether the budget is
+        // met, and `meterHz` records the rate the link actually ran at.
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         displayLink = link
         logDeviceContextOnce()
     }
@@ -809,6 +820,12 @@ final class FrameTimeMonitor: NSObject {
                 "p99": Self.percentile(sorted, 0.99),
                 "maxMs": sorted[sorted.count - 1],
                 "frameTag": Self.frameContextTag(ctx),
+                // 4.5.1: the meter's own tick rate and the display's maximum.
+                // Without these two fields a 60 Hz meter on a 120 Hz phone is
+                // indistinguishable from a 60 Hz render — the exact confusion
+                // that made every version report 0.00% <8.33 ms.
+                "meterHz": Double(1000.0 / max(Self.percentile(sorted, 0.50), 0.001)),
+                "screenHz": UIScreen.main.maximumFramesPerSecond,
             ]
         )
     }

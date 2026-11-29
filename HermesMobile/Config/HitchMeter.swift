@@ -83,8 +83,10 @@ final class HitchMeter: NSObject {
     func start() {
         guard displayLink == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(frameDidArrive(_:)))
-        // 3.9.71: preferredFrameRateRange removed here too — see the note in
-        // MainThreadWatchdog. The range hurt pacing on a 60 fps pipeline.
+        // 4.5.1: range restored — see the note in MainThreadWatchdog. The 3.9.71
+        // removal left the meter ticking at 60 Hz on a ProMotion phone, so the
+        // debug readout could never show a 120 Hz hitch.
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
