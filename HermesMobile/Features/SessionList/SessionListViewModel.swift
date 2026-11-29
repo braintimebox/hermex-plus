@@ -268,6 +268,15 @@ final class SessionListViewModel {
         isOffline = false
         defer { isLoading = false }
 
+        // 4.4.28: авто-переключение профиля опиралось на `activeProfileName`, а он
+        // пуст при первом открытии экрана — условие не срабатывало, и список
+        // оставался пустым, если активным был служебный профиль без сессий
+        // (у нас `coder`). Загружаем профили заранее, чтобы решение принималось
+        // по данным сервера, а не по пустому кэшу.
+        if activeProfileName == nil {
+            await loadActiveProfile()
+        }
+
         // Cache-first: paint cached sessions immediately so the list never waits
         // on the network (including the cold-start retry backoff added in 1.6.2).
         // The network result below replaces this placeholder on success, keeps it
