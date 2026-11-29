@@ -517,9 +517,15 @@ enum Endpoint {
             // повторяет запрос к /api/sessions/{id}/messages (.sessionMessagesDashboard).
             var items = [URLQueryItem(name: "session_id", value: id)]
             if includeMessages, let messageLimit {
+                // 4.4.30: WebUI ИГНОРИРУЕТ `limit` и отдаёт ВЕСЬ транскрипт
+                // (проверено: limit=100 → 5796 сообщений, 26.6 МБ). Его параметр —
+                // `msg_limit` (msg_limit=200 → 353 сообщения, 1.8 МБ). Дашборд
+                // понимает `limit`, поэтому отправляем оба: каждый сервер берёт своё.
                 items.append(URLQueryItem(name: "limit", value: "\(messageLimit)"))
+                items.append(URLQueryItem(name: "msg_limit", value: "\(messageLimit)"))
             } else if !includeMessages {
                 items.append(URLQueryItem(name: "limit", value: "0"))
+                items.append(URLQueryItem(name: "msg_limit", value: "0"))
             }
             if let messageBefore {
                 items.append(URLQueryItem(name: "msg_before", value: "\(messageBefore)"))

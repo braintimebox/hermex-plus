@@ -77,9 +77,6 @@ final class SessionListViewModel {
     /// HERMEX-FORK 4.4.23: подписка на смену активного профиля. Сессии, проекты и
     /// workspaces живут в профиле — без перезагрузки экран показывал прежние.
     private var profileObserver: NSObjectProtocol?
-    /// Один раз за жизнь экрана: если активный профиль пуст (WebUI мог оставить
-    /// активным служебный `coder`), переключаемся на профиль владельца.
-    private var didAutoSwitchToDefaultProfile = false
     private(set) var errorMessage: String?
     private(set) var actionErrorMessage: String?
     private(set) var cacheErrorMessage: String?
@@ -307,40 +304,11 @@ final class SessionListViewModel {
                         && $0.archived != true
                         && $0.shouldAppearInSessionList
                 }
-            // 4.4.23: WebUI отдаёт сессии только активного профиля. Если активным
-            // остался служебный профиль (например `coder`), а переписка лежит в
-            // `default`, экран выглядел пустым при 70 доступных сессиях.
-            // Целевой профиль берём не строкой «default», а тем, который сервер
-            // помечает дефолтным (is_default = корневой профиль ~/.hermes). Так
-            // переименование дефолта на сервере не оставит приложение на старом.
-            let preferredProfile = Self.nonEmpty(profileOptions.first { $0.isDefault == true }?.name)
-                ?? "default"
-            if visibleSessions.isEmpty,
-               !didAutoSwitchToDefaultProfile,
-               let active = Self.nonEmpty(activeProfileName),
-               active != preferredProfile {
-                didAutoSwitchToDefaultProfile = true
-                if let reconciled = try? await client.switchProfile(name: preferredProfile),
-                   Self.nonEmpty(reconciled.error) == nil {
-                    loadedSessionOffset = 0
-                    sessionsTotal = nil
-                    if let retry = try? await fetchSessionsWithRetry() {
-                        let rows = (retry.sessions ?? []).filter {
-                            Self.nonEmpty($0.sessionId) != nil
-                                && $0.archived != true
-                                && $0.shouldAppearInSessionList
-                        }
-                        if !rows.isEmpty {
-                            applySessions(rows, archivedCount: retry.archivedCount, animation: animation)
-                            sessionsTotal = retry.total
-                            loadedSessionOffset = (retry.sessions ?? []).count
-                            isViewingCachedData = false
-                            isOffline = false
-                            return true
-                        }
-                    }
-                }
-            }
+            // 4.4.30: авто-переключение профиля УБРАНО. Оно давало непонятную
+            // логику («активен coder, после обновления default») и переключало
+            // профиль против выбора пользователя. Активный профиль — это
+            // серверное состояние: показываем его как есть, меняем только по
+            // явному действию пользователя.
             applySessions(visibleSessions, archivedCount: response.archivedCount, animation: animation)
             sessionsTotal = response.total
             loadedSessionOffset = (response.sessions ?? []).count

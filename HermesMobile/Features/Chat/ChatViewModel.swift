@@ -199,7 +199,9 @@ enum ActiveStreamRecoveryState: Equatable {
 @MainActor
 @Observable
 final class ChatViewModel {
-    private static let messagePageLimit = 500
+    // 4.4.30: 500 сообщений = 3.9 МБ и 981 строка — источник 3-4-секундных
+    // блокировок main thread (freeze в телеметрии). 200 даёт 1.8 МБ и 353 строки.
+    private static let messagePageLimit = 200
 
     /// F2: max reasoning characters revealed per cadence tick. Prevents a single
     /// large reasoning block from being flushed as one MainActor layout spike.
