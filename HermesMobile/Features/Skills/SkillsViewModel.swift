@@ -149,7 +149,7 @@ final class SkillsViewModel {
         guard let name, !name.isEmpty else {
             return String(localized: "Unnamed Skill")
         }
-        return name
+        return SkillDisplayName.phrase(name) ?? name
     }
 
     private func updateSkill(named name: String, disabled: Bool) {

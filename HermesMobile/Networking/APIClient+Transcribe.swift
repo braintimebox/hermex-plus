@@ -24,7 +24,8 @@ extension APIClient {
         body.appendMultipartClosingBoundary(boundary)
         request.httpBody = body
 
-        let (responseData, response) = try await session.data(for: request)
+        // Audio upload + server-side transcription can outlast a minute.
+        let (responseData, response) = try await longSession.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.http(statusCode: -1, body: nil)
         }

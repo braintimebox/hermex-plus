@@ -128,7 +128,7 @@ VStack(spacing: 16) {
                            showsPrompt: reader.showsComposer)
     }
     Color.clear.frame(height: 0).id("room-actions")
-    ForEach(Array(reader.status.actions.enumerated()), id: \.offset) { _, action in
+    ForEach(Array(Self.uniqueActions(reader.status.actions).enumerated()), id: \.offset) { _, action in
         BotRoomActionCard(reader: reader, action: action)
     }
     Color.clear.frame(height: 1).id("room-bottom")
@@ -479,9 +479,64 @@ ScrollView {
     /// Thread previews stand in for their latest event. Unthreaded history remains
     /// readable, but never gains a fabricated reply target.
     private var transcriptEvents: [BotRoomEvent] {
-        if let threadID { return reader.threads.first { $0.id == threadID }?.events ?? [] }
-        return (reader.events.filter { $0.threadID == nil } + reader.threads.map(\.latest))
-            .sorted { $0.seq < $1.seq }
+        let raw: [BotRoomEvent]
+        if let threadID {
+            raw = reader.threads.first { $0.id == threadID }?.events ?? []
+        } else {
+            raw = (reader.events.filter { $0.threadID == nil } + reader.threads.map(\.latest))
+                .sorted { $0.seq < $1.seq }
+        }
+        return Self.collapsingRepeats(raw.filter { !$0.isTransientServiceLine })
+    }
+
+    /// Один запрос — одна карточка.
+    ///
+    /// Хост публикует действие «повторить» на каждую неудачную попытку, и они
+    /// копятся: экран показывал семь одинаковых карточек «Retry» подряд, каждая
+    /// со своей строкой автора. Повтор прежних попыток не несёт новой информации:
+    /// решать нужно последнюю. Поэтому от одинаковых действий по одному и тому же
+    /// участнику остаётся только самое новое.
+    private static func uniqueActions(_ actions: [BotRoomAction]) -> [BotRoomAction] {
+        var seen = Set<String>()
+        var result: [BotRoomAction] = []
+        for action in actions.reversed() {
+            guard action.isRetry else { result.append(action); continue }
+            let key = (action.id.member ?? "") + "|" + action.id.kind
+            if seen.contains(key) { continue }
+            seen.insert(key)
+            result.append(action)
+        }
+        return result.reversed()
+    }
+
+    /// Подряд идущие одинаковые строки — артефакт, а не история.
+    ///
+    /// Экран показывал «Stop requested» четыре раза и «Retry» десятком пузырей:
+    /// каждое повторное событие от хоста добавляло новую строку в транскрипт,
+    /// и служебный шум читался как переписка. Одинаковые строки одного автора,
+    /// идущие подряд, схлопываются в первую; всё остальное не меняется.
+    ///
+    /// События без текста не трогаем: у них нет подписи, по которой их можно
+    /// считать одинаковыми, и склейка съела бы разные по смыслу записи.
+    private static func collapsingRepeats(_ events: [BotRoomEvent]) -> [BotRoomEvent] {
+        var result: [BotRoomEvent] = []
+        result.reserveCapacity(events.count)
+        var previousKey: String?
+
+        for event in events {
+            let text = event.isMessage ? (event.payload["text"].text ?? "") : event.systemText
+            guard !text.isEmpty else {
+                previousKey = nil
+                result.append(event)
+                continue
+            }
+            let who = event.actor["display_name"].text ?? event.actor["name"].text ?? ""
+            let key = "\(event.kind)|\(who)|\(text)"
+            if key == previousKey { continue }
+            previousKey = key
+            result.append(event)
+        }
+        return result
     }
 
     func dismissKeyboard() {

@@ -303,8 +303,25 @@ struct DeliveryFailure: Equatable {
     /// instead of collapsing into "unknown".
     let category: String
 
-    /// The only case where the screen may say something.
-    var showsToUser: Bool { reason.isTransportDown }
+    /// На экран не выводится ничего.
+    ///
+    /// 4.5.6: транспортный сбой ничего не даёт человеку — приложение повторяет
+    /// само, а сообщение об этом лишь требует внимания. Красная строка поверх
+    /// чата была худшим из возможных ответов: она сообщала о работе, которую
+    /// пользователь не может ускорить. Факт остаётся в логе (`delivery failed`)
+    /// и в очереди досылки; экран показывает содержимое, а не состояние канала.
+    var showsToUser: Bool { false }
+
+    /// Пути, где повтор не создаёт второй записи: запрос несёт собственный
+    /// `clientMessageId`, и сервер сопоставляет повтор с уже созданным ходом.
+    private static func repeatsSafely(_ path: DeliveryPath) -> Bool {
+        switch path {
+        case .send, .steer, .queue, .scheduled, .voiceNote, .approval, .clarification:
+            return true
+        case .attachment, .share:
+            return false
+        }
+    }
 
     private static func reason(
         for urlError: URLError,
@@ -318,9 +335,16 @@ struct DeliveryFailure: Equatable {
         case .networkConnectionLost:
             // Can fire *after* the server accepted the request, so it is a
             // failure to hear back rather than a failure to send.
-            return (.timeout, false)
+            return (.timeout, Self.repeatsSafely(path))
         case .timedOut:
-            return (.timeout, false)
+            // 4.5.6: повтор разрешён там, где запрос идемпотентен.
+            //
+            // Таймаут ставился в «не повторять» из-за риска дубля. Но отправка
+            // и руление несут `clientMessageId`, и сервер схлопывает повтор в тот
+            // же ход: дубля не будет. Цена осторожности была выше риска —
+            // 29 раз за период сообщение возвращалось в поле ввода с ошибкой,
+            // хотя повтор его доставил бы.
+            return (.timeout, Self.repeatsSafely(path))
         case .cancelled:
             return (.cancelled, false)
         default:
@@ -417,6 +441,25 @@ enum DeliveryTelemetry {
         return failure
     }
 
+    /// Успешная отправка тоже событие.
+    ///
+    /// Без него в логе есть только провалы, и вопрос «сколько сообщений реально
+    /// ушло и каким путём» не имеет ответа. `how` различает прямую отправку и
+    /// постановку в очередь досылки — это разные судьбы одного сообщения.
+    static func recordSent(path: DeliveryPath, how: String, draftLength: Int) {
+        HermexLogger.shared.log(
+            type: "event",
+            screen: "ChatViewModel",
+            message: "send.outcome",
+            extras: [
+                "path": path.rawValue,
+                "how": how,
+                "draftLength": draftLength,
+                "ok": true,
+            ]
+        )
+    }
+
     /// Convenience for the call sites that hold an `Error`.
     @discardableResult
     static func record(
@@ -425,7 +468,18 @@ enum DeliveryTelemetry {
         screen: String,
         detail: String? = nil
     ) -> DeliveryFailure {
-        record(DeliveryFailure.classify(error, path: path),
-               screen: screen, detail: detail)
+        // Ответ сервера — единственное, что объясняет `badRequest`. Без него
+        // 656 отказов отложенной отправки остались неразличимы: неизвестно,
+        // какое поле сервер счёл неверным. Тело обрезается: это текст ошибки,
+        // а не пользовательские данные.
+        var explanation = detail
+        if explanation == nil,
+           let apiError = error as? APIError,
+           case .http(let statusCode, let body) = apiError,
+           let body, !body.isEmpty {
+            explanation = "http\(statusCode): " + String(body.prefix(240))
+        }
+        return record(DeliveryFailure.classify(error, path: path),
+                      screen: screen, detail: explanation)
     }
 }

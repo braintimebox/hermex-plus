@@ -182,7 +182,7 @@ import SwiftUI
             }
         ))
         .font(AppFont.subheadline(weight: .medium))
-        .toggleStyle(.switch)
+        .toggleStyle(HermesSwitchToggleStyle())
         .disabled(provisioner.isWorking)
         .frame(minHeight: 44)
     }

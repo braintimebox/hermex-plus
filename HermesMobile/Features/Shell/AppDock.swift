@@ -57,7 +57,11 @@ struct AppDock: View {
     @Binding var selection: AppTab
     /// Sections that exist right now, in the order the owner put them in.
     let available: [AppTab]
+    /// Режим правки, общий с панелью: включается встряхиванием телефона.
+    /// В нём док «дрожит», разделы перетаскиваются и снимаются с дока.
+    var isEditing: Binding<Bool> = .constant(false)
     @AppStorage(NavigationPreferences.titlesKey) private var titlesRaw = ""
+    @AppStorage(NavigationPreferences.dockOrderKey) private var dockOrderRaw = ""
 
     private func title(for tab: AppTab) -> String {
         NavigationPreferences.titles(from: titlesRaw)["dock.\(tab.rawValue)"] ?? tab.title
@@ -70,6 +74,8 @@ struct AppDock: View {
             // reorder was stored and never drawn.
             ForEach(available) { tab in
                 Button {
+                    // В режиме правки раздел не открывается: жест здесь — перенос.
+                    guard !isEditing.wrappedValue else { return }
                     selection = tab
                 } label: {
                     VStack(spacing: 3) {
@@ -83,9 +89,37 @@ struct AppDock: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                     .contentShape(Rectangle())
-                    .foregroundStyle(selection == tab ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(selection == tab ? Color.primary : Color.secondary)
+                    .jiggle(isActive: isEditing.wrappedValue)
+                    .overlay(alignment: .top) {
+                        if isEditing.wrappedValue, available.count > 1 {
+                            Button {
+                                hide(tab)
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .font(.system(size: 15))
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(.white, .red)
+                            }
+                            .buttonStyle(.plain)
+                            .offset(y: -6)
+                            .accessibilityLabel(Text("Remove \(title(for: tab)) from the dock"))
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
+                .draggable(tab.rawValue) {
+                    Text(title(for: tab))
+                        .font(.caption)
+                        .padding(8)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .dropDestination(for: String.self) { payload, _ in
+                    guard let raw = payload.first,
+                          let dragged = AppTab(rawValue: raw) else { return false }
+                    move(dragged, to: tab)
+                    return true
+                }
                 .accessibilityLabel(Text(title(for: tab)))
                 .accessibilityAddTraits(selection == tab ? [.isButton, .isSelected] : .isButton)
             }
@@ -100,5 +134,30 @@ struct AppDock: View {
         .overlay(alignment: .top) {
             Divider()
         }
+    }
+
+    // MARK: - Правка дока
+
+    /// Меняет порядок в сохранённом списке разделов — том же, что правит
+    /// Settings → Customize. Док рисует только доступные разделы, но порядок
+    /// хранится целиком, поэтому скрытый раздел не теряет своё место навсегда.
+    private func move(_ dragged: AppTab, to target: AppTab) {
+        var order = NavigationPreferences.dockOrder(from: dockOrderRaw)
+        guard let from = order.firstIndex(where: { $0.tab == dragged }),
+              let to = order.firstIndex(where: { $0.tab == target }),
+              from != to else { return }
+        let item = order.remove(at: from)
+        order.insert(item, at: to)
+        dockOrderRaw = order.map(\.rawValue).joined(separator: ",")
+    }
+
+    /// Снимает раздел с дока. Последний раздел снять нельзя: навигация без
+    /// дока — не раскладка, а тупик.
+    private func hide(_ tab: AppTab) {
+        var order = NavigationPreferences.dockOrder(from: dockOrderRaw)
+        guard order.count > 1 else { return }
+        order.removeAll { $0.tab == tab }
+        guard !order.isEmpty else { return }
+        dockOrderRaw = order.map(\.rawValue).joined(separator: ",")
     }
 }

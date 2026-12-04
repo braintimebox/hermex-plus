@@ -1,5 +1,22 @@
 import SwiftUI
 
+/// Подпись скилла или категории для человека. В модели скилла name — это слаг
+/// каталога (`actionable-answers`), а категория может приходить как `_PERSONAL`.
+/// В UI показываем фразу, а поиск и API продолжают работать по сырому значению.
+enum SkillDisplayName {
+    static func phrase(_ raw: String?) -> String? {
+        let name = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !name.isEmpty else { return nil }
+        let words = name
+            .replacingOccurrences(of: "_", with: "-")
+            .split(separator: "-", omittingEmptySubsequences: true)
+            .map(String.init)
+        guard !words.isEmpty else { return name }
+        let phrase = words.joined(separator: " ")
+        return phrase.prefix(1).uppercased() + phrase.dropFirst()
+    }
+}
+
 struct SkillsView: View {
     let server: URL
     let onAPIError: (Error) -> Void
@@ -213,7 +230,7 @@ private struct SkillCategorySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(category)
+            Text(SkillDisplayName.phrase(category) ?? category)
                 .textCase(.uppercase)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -321,7 +338,7 @@ private struct SkillRow: View {
                     set: { onToggle($0) }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .toggleStyle(HermesSwitchToggleStyle())
                 .scaleEffect(0.8, anchor: .trailing)
                 .disabled(isToggling)
                 .padding(.top, 6)
@@ -346,11 +363,10 @@ private struct SkillRow: View {
     }
 
     private var displayName: String {
-        let name = skill.name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let name, !name.isEmpty else {
-            return String(localized: "Unnamed Skill")
-        }
-        return name
+        // 4.5.9: имя скилла — это слаг каталога (`actionable-answers`), а не
+        // подпись для человека. Показываем его как фразу через общий
+        // SkillDisplayName; поиск продолжает работать по сырому имени.
+        SkillDisplayName.phrase(skill.name) ?? String(localized: "Unnamed Skill")
     }
 
     private var description: String? {
@@ -379,7 +395,7 @@ struct SkillDetailView: View {
 
     var body: some View {
         content
-            .navigationTitle(skill.name ?? String(localized: "Skill"))
+            .navigationTitle(SkillDisplayName.phrase(skill.name) ?? String(localized: "Skill"))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

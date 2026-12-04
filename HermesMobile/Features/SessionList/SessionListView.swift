@@ -44,8 +44,10 @@ struct SessionListView: View {
     /// HERMEX-FORK 4.4.8: сама сетка показывается только при включённом тумблере
     /// (`SectionVisibilitySettings.launcherKey`, по умолчанию false) — иначе
     /// двенадцать пустых плиток «Add» занимали первый экран.
-    @AppStorage(SectionVisibilitySettings.launcherKey) private var showsLauncherSection = false
+    @AppStorage(SectionVisibilitySettings.launcherKey) private var showsLauncherSection = true
     @State private var launcherStore: LauncherStore?
+    /// Режим правки панели: включается и выключается встряхиванием телефона.
+    @State private var launcherEditing = false
     /// Set while the "add an existing object" picker is open, with the slot to fill.
     @State private var launcherAddSlot: LauncherAddSlot?
     /// A bot tile that has to wait for the bot roster before it can be opened.
@@ -90,7 +92,10 @@ struct SessionListView: View {
     @AppStorage(SectionVisibilitySettings.skillsKey) private var showsSkillsSection = true
     @AppStorage(SectionVisibilitySettings.memoryKey) private var showsMemorySection = true
     @AppStorage(SectionVisibilitySettings.insightsKey) private var showsInsightsSection = true
-    @AppStorage(SectionVisibilitySettings.activeProfileKey) private var showsActiveProfileSection = false
+    // UX ТЗ v0.2 §2.1: Active Profile is the first thing on the Sessions screen, so
+    // it is visible by default. The old default was `false`, which left the section's
+    // leading control hidden on every install that never opened Navigation settings.
+    @AppStorage(SectionVisibilitySettings.activeProfileKey) private var showsActiveProfileSection = true
     @AppStorage(SectionVisibilitySettings.projectsKey) private var showsProjectsSection = true
     @AppStorage("sidebar_shows_saved_section") private var showsSavedSection = true
     // Per-server key (#19): the CLI toggle mirrors the active server's
@@ -144,7 +149,7 @@ struct SessionListView: View {
     }
 
     var body: some View {
-        navigationContainer
+        let base = navigationContainer
             // The floating New Chat button sits on the container, above the dock, by the
             // dock's own measured height. It used to live inside the list, where the
             // full-screen background made its 16 pt count from the screen edge and the
@@ -477,66 +482,71 @@ struct SessionListView: View {
                 if requestedNewChat != nil { showsBots = false }
                 openRequestedNewChatIfNeeded()
             }
-            .onChange(of: showsProjectsSection) {
-                // The "All" button that clears a project filter lives in the
-                // Projects header, so hiding the section mid-filter would strand
-                // the list on one project with no way back (#189).
-                guard !showsProjectsSection else { return }
-                selectedProjectID = nil
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                // The dock IS the navigation, so it is drawn exactly where it navigates:
-                // the Chats root and the utility sections (Kanban, Settings). It is absent
-                // in the bots branch and inside a conversation — there its height plus the
-                // keyboard left the composer no room, which is the bug 4.3.0 shipped.
-                if showsAppDock {
-                    AppDock(selection: $navigationState.selectedTab, available: availableTabs)
-                }
-            }
-            .onChange(of: navigationState.selectedTab) { _, tab in
-                // The sections are the existing surfaces, not new ones: Bots and Groups are
-                // the inbox, Kanban and Settings are the utility destinations that already
-                // existed. Only the way in changes.
-                switch tab {
-                case .chats:
-                    showsBots = false
-                    navigationState.clearDestination()
-                case .bots:
-                    botsScope = .bots
-                    showsBots = true
-                case .groups:
-                    botsScope = .rooms
-                    showsBots = true
-                case .kanban:
-                    showsBots = false
-                    navigationState.select(.kanban)
-                case .settings:
-                    showsBots = false
-                    navigationState.select(.settings(nil))
-                }
-            }
-            .onChange(of: navigationState.destination) { oldValue, newValue in
-                SessionListDestinationReturn.run(
-                    from: oldValue,
-                    to: newValue,
-                    suppressEmptyPlaceholders: viewModel.removeEmptySidebarPlaceholders,
-                    refreshSessions: refreshAfterReturningIfNeeded
+    return base
+        .onChange(of: showsProjectsSection) {
+            // The "All" button that clears a project filter lives in the
+            // Projects header, so hiding the section mid-filter would strand
+            // the list on one project with no way back (#189).
+            guard !showsProjectsSection else { return }
+            selectedProjectID = nil
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // The dock IS the navigation, so it is drawn exactly where it navigates:
+            // the Chats root and the utility sections (Kanban, Settings). It is absent
+            // in the bots branch and inside a conversation — there its height plus the
+            // keyboard left the composer no room, which is the bug 4.3.0 shipped.
+            if showsAppDock {
+                AppDock(
+                    selection: $navigationState.selectedTab,
+                    available: availableTabs,
+                    isEditing: $launcherEditing
                 )
             }
-            .modifier(
-                SessionActionConfirmations(
-                    viewModel: viewModel,
-                    sessionPendingDeletion: $sessionPendingDeletion,
-                    projectPendingDeletion: $projectPendingDeletion,
-                    deleteSession: { session in
-                        Task { await delete(session) }
-                    },
-                    deleteProject: { project in
-                        Task { await delete(project) }
-                    }
-                )
+        }
+        .onChange(of: navigationState.selectedTab) { _, tab in
+            // The sections are the existing surfaces, not new ones: Bots and Groups are
+            // the inbox, Kanban and Settings are the utility destinations that already
+            // existed. Only the way in changes.
+            switch tab {
+            case .chats:
+                showsBots = false
+                navigationState.clearDestination()
+            case .bots:
+                botsScope = .bots
+                showsBots = true
+            case .groups:
+                botsScope = .rooms
+                showsBots = true
+            case .kanban:
+                showsBots = false
+                navigationState.select(.kanban)
+            case .settings:
+                showsBots = false
+                navigationState.select(.settings(nil))
+            }
+        }
+        .onChange(of: navigationState.destination) { oldValue, newValue in
+            SessionListDestinationReturn.run(
+                from: oldValue,
+                to: newValue,
+                suppressEmptyPlaceholders: viewModel.removeEmptySidebarPlaceholders,
+                refreshSessions: refreshAfterReturningIfNeeded
             )
-            .focusedSceneValue(\.hermexSceneActions, sceneActions)
+        }
+        .modifier(
+            SessionActionConfirmations(
+                viewModel: viewModel,
+                sessionPendingDeletion: $sessionPendingDeletion,
+                projectPendingDeletion: $projectPendingDeletion,
+                deleteSession: { session in
+                    Task { await delete(session) }
+                },
+                deleteProject: { project in
+                    Task { await delete(project) }
+                }
+            )
+        )
+        .focusedSceneValue(\.hermexSceneActions, sceneActions)
     }
 
     private var waitingSharedImportBanner: some View {
@@ -783,6 +793,10 @@ struct SessionListView: View {
             showsBots = false
             navigationState.select(session)
         case .bot:
+            // 4.5.11: scope не сбрасывался, поэтому вход «в ботов» открывал
+            // ровно то, что было выбрано в доке последним — чаще всего группы.
+            // Теперь пункт «боты» всегда означает ботов, а группы — группы.
+            botsScope = .bots
             showsBots = true
             botsScope = .bots
             navigationState.select(tab: .bots)
@@ -834,7 +848,20 @@ struct SessionListView: View {
             if showsLauncherSection, let launcherStore, !isSearchingSessions {
                 WorkspaceLauncherView(
                     store: launcherStore,
+                    isEditing: $launcherEditing,
                     onOpen: openLauncherItem,
+                    onOpenSystem: { target in
+                        switch target {
+                        case .tasks: selectDestination(.tasks)
+                        case .kanban: selectDestination(.kanban)
+                        case .skills: selectDestination(.skills)
+                        case .plugins: selectDestination(.pluginsHooks)
+                        case .memory: selectDestination(.memory)
+                        case .usage: selectDestination(.insights)
+                        case .saved: selectDestination(.saved)
+                        case .archived: selectDestination(.archived)
+                        }
+                    },
                     onAdd: { slot in launcherAddSlot = LauncherAddSlot(slot: slot) }
                 )
                 .sessionsScreenListRow()
@@ -843,21 +870,16 @@ struct SessionListView: View {
                 .padding(.bottom, 12)
             }
 
-            if isBotModeEnabled {
-                Picker("Screen", selection: $showsBots) {
-                    Text("Sessions").tag(false)
-                    Text("Bots").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .sessionsScreenListRow()
-            }
+            // The "Sessions | Bots" segmented picker used to live here, gated on
+            // bot mode. It was a second, competing way into BotsInboxView: the dock
+            // already owns that navigation through `navigationState.selectedTab`
+            // (.bots → botsScope .bots, .groups → .rooms, .chats → showsBots false).
+            // Two controls for one destination meant the screen's state could be
+            // changed from two places, and the picker disappeared entirely outside
+            // bot mode while the dock's Bots entry did not. Removed by the owner's
+            // UX ТЗ v0.2 §2.3; Bots and Groups stay reachable from the dock only.
 
-            if viewModel.isViewingCachedData {
-                OfflineCacheBanner(isViewingCachedData: viewModel.isViewingCachedData)
-                    .padding(.top, 16)
-                    .sessionsScreenListRow()
-            }
-
+            // Кэш списка не объявляется: сохранённый список и есть список.
             if !isSearchingSessions {
                 SessionSidebarUtilityRows(
                     viewModel: viewModel,
@@ -924,6 +946,21 @@ struct SessionListView: View {
                 .accessibilityHidden(true)
         }
         .listStyle(.plain)
+        .onReceive(NotificationCenter.default.publisher(for: .hermesOpenSection)) { note in
+            guard let raw = note.userInfo?["tab"] as? String,
+                  let tab = AppTab(rawValue: raw) else { return }
+            navigationState.select(tab: tab)
+        }
+        .background {
+            // Встряхивание телефона — вход и выход из режима правки панели.
+            // Детектор живёт здесь: это тот список, который виден всегда.
+            ShakeDetector {
+                guard showsLauncherSection else { return }
+                launcherEditing.toggle()
+            }
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+        }
         // On the List itself, not the navigation container: a refresh action
         // set higher up is inherited by every ScrollView in pushed chats, which
         // made the composer's attachment strip pullable.

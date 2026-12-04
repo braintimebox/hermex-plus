@@ -1775,6 +1775,12 @@ final class ChatViewModel {
     }
 
     func loadMessages(modelContext: ModelContext? = nil) async {
+        // Загрузка чата — то, на что приходят жалобы «долго открывается».
+        // Спан включает сеть, кеш и первый ребилд транскрипта, поэтому в отчёте
+        // видно его суммарное время отдельно от внутренних тяжёлых операций.
+        let openSpan = SpanTracer.shared.begin("chat.open")
+        defer { if let openSpan { SpanTracer.shared.end(openSpan) } }
+
         guard let sessionID else {
             errorMessage = String(localized: "The server did not provide a session ID.")
             return
@@ -2932,6 +2938,9 @@ final class ChatViewModel {
         // so `agent.firstToken` always describes this request.
         streamSentAtMono = ProcessInfo.processInfo.systemUptime * 1000
         firstTokenLogged = false
+        // 4.5.8: трасса действия. Метка `tap` ставится здесь, до любой работы.
+        TraceChain.shared.begin("send")
+        TraceChain.shared.mark("tap")
 
         guard let sessionID else {
             sendErrorMessage = String(localized: "The server did not provide a session ID.")
@@ -3128,7 +3137,8 @@ final class ChatViewModel {
 
         for attempt in 0..<maxAttempts {
             do {
-                return try await client.startChat(
+                TraceChain.shared.mark("client_send")
+                let ack = try await client.startChat(
                     sessionID: sessionID,
                     message: message,
                     workspace: workspace,
@@ -3139,6 +3149,8 @@ final class ChatViewModel {
                     attachments: attachments,
                     clientMessageId: clientMessageId
                 )
+                TraceChain.shared.mark("server_accept")
+                return ack
             } catch {
                 guard attempt < maxAttempts - 1,
                       let apiError = error as? APIError,
@@ -3242,6 +3254,7 @@ final class ChatViewModel {
                 streamID: streamID,
                 runStartedAt: response.runStartedAt(sentAt: sentAt)
             )
+            DeliveryTelemetry.recordSent(path: .send, how: "direct", draftLength: messageForAPI.count)
             return true
         } catch {
             if let streamID = (error as? APIError)?.activeStreamID {
@@ -3278,6 +3291,9 @@ final class ChatViewModel {
             // queue resolves to the same turn on the server instead of posting
             // the text twice.
             DeliveryTelemetry.record(error, path: .send, screen: "ChatViewModel")
+            // Трасса закрывается и при неудаче: иначе звено, где всё встало,
+            // останется без длительности — а именно оно и нужно для разбора.
+            TraceChain.shared.finish(outcome: "failed")
             // Only a connection-level failure is worth queueing: the request may
             // simply not have arrived, and a retry resolves it. A server refusal
             // (4xx/5xx) means the text will not be accepted however many times
@@ -3311,6 +3327,7 @@ final class ChatViewModel {
             await OutboxStore.shared.enqueue(queued)
             OutboxSender.shared.kick()
             cacheCurrentMessages(sessionID: sessionID, modelContext: modelContext)
+            DeliveryTelemetry.recordSent(path: .send, how: "queued", draftLength: messageForAPI.count)
             return true
         }
     }
@@ -6879,6 +6896,13 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
                 "provider": currentModelProvider ?? "unknown",
             ]
         )
+        TraceChain.shared.mark("first_token")
+        // Трасса закрывается здесь: цепочка «тап → видимый ответ» кончилась.
+        // Всё, что после, — уже работа над ответом, другая цепочка.
+        TraceChain.shared.finish(extra: [
+            "model": currentModel ?? "unknown",
+            "provider": currentModelProvider ?? "unknown",
+        ])
     }
 
     @discardableResult

@@ -34,11 +34,36 @@ enum HeavyOperationTracker {
         lock.unlock()
     }
 
+    /// Порог выброса события, мс. Полкадра: всё, что быстрее, не влияет на
+    /// плавность и только засоряло бы телеметрию — горячий путь стрима вызывает
+    /// `begin/end` десятки раз в секунду.
+    private static let slowOperationThresholdMs: Double = 8
+
     static func end() {
         guard Thread.isMainThread else { return }
         lock.lock()
-        _ = stack.popLast()
+        let entry = stack.popLast()
+        let depth = stack.count
         lock.unlock()
+        guard let entry else { return }
+
+        // Единая точка замера: сюда сходятся все размеченные тяжёлые операции,
+        // поэтому время по ним видно без инструментирования каждого вызова.
+        // Раньше трекер служил только для атрибуции фриза — то есть сообщал, что
+        // интерфейс встал, но не сколько именно стоила операция.
+        let durationMs = Date().timeIntervalSince(entry.startedAt) * 1000
+        guard durationMs >= slowOperationThresholdMs else { return }
+        HermexLogger.shared.log(
+            type: "span",
+            durationMs: durationMs,
+            message: "\(entry.label) \(Int(durationMs))ms",
+            extras: [
+                "name": entry.label,
+                "kind": "heavy.op",
+                "source": "main",
+                "depth": depth,
+            ]
+        )
     }
 
     /// Read-only view for tests: which main-thread operation is in flight.

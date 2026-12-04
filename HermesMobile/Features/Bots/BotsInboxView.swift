@@ -147,27 +147,16 @@ struct BotsInboxHome {
     /// own expression: together they were too much for the CI type-checker.
     private var list: some View {
         List {
-            if inbox.isViewingCachedRooms {
-                HStack(spacing: 8) {
-                    Image(systemName: "clock.arrow.circlepath").imageScale(.small)
-                    Text("Showing the last saved list").font(.subheadline).fontWeight(.semibold)
-                    Spacer()
-                }
-                .foregroundStyle(.orange)
-                .listRowSeparator(.hidden)
-                .accessibilityElement(children: .combine)
-            }
-
+            // Кэш грузится молча: список из сохранённых комнат — нормальный
+            // первый кадр, а не предупреждение. Объявлять его пользователю
+            // значит показывать служебное состояние вместо содержимого.
             if inbox.connection != nil {
-                if let message = inbox.errorMessage ?? inbox.routeAdvice {
-                    Text(message).font(.callout)
-                    // Reconnecting would only send the refused password again (#884).
-                    if inbox.needsSignIn {
-                        Button("Update sign-in", action: updateSignIn)
-                    } else {
-                        Button("Reconnect") { revision = UUID() }
-                    }
-                } else if inbox.isLoadingRoster {
+                // 4.5.6: текст ошибки не выводится. Остаётся только действие,
+                // без которого не обойтись: обновить вход, если сервер отверг
+                // пароль (повторная попытка отправила бы его снова, #884).
+                if inbox.needsSignIn {
+                    Button("Update sign-in", action: updateSignIn)
+                } else if inbox.isLoadingRoster && inbox.profiles.isEmpty {
                     // The first row speaks for the set, so VoiceOver hears one
                     // "Loading bots" instead of nothing.
                     ForEach(0..<4, id: \.self) { index in
@@ -240,15 +229,27 @@ struct BotsInboxHome {
         }
         .modifier(BotsInboxTitle(home: home))
         .toolbar {
-            if let onClose {
-                // Stands in for the system back button: this inbox is a stack's root, so
-                // iOS has nothing to draw a chevron for. Same place and shape as upstream's.
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { onClose() } label: {
-                        Label("Sessions", systemImage: "chevron.backward")
-                    }
-                    .accessibilityIdentifier("bots-back-to-sessions")
+            // The leading slot must exist even when there is nothing to put in it.
+            // SwiftUI's navigation bar resolves toolbar items while it lays the bar
+            // out; a conditional `ToolbarItem` changes that count mid-layout and
+            // UIKit then asks `_UIButtonBar` to insert an arranged subview at an
+            // index that no longer exists — FB15011577, "index out of bounds for
+            // arranged subview", identical stack to our crash logs. Keeping the
+            // item and making only its *content* conditional holds the count
+            // constant, which is what the bar's layout assumes.
+            ToolbarItem(placement: .topBarLeading) {
+                // Always a real, laid-out button: an empty `ToolbarItem` content
+                // produces no `_UIButtonBar` arranged subview, so SwiftUI's slot
+                // count and UIKit's button count diverge by one and the bar asks
+                // for an index that does not exist (FB15011577). When there is
+                // nothing to close, the button stays in the layout, disabled and
+                // invisible.
+                Button { onClose?() } label: {
+                    Label("Sessions", systemImage: "chevron.backward")
                 }
+                .accessibilityIdentifier("bots-back-to-sessions")
+                .disabled(onClose == nil)
+                .opacity(onClose == nil ? 0 : 1)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Search bots and messages", systemImage: "magnifyingglass") { showingSearch = true }
@@ -270,7 +271,11 @@ struct BotsInboxHome {
                 } label: { Label("New chat", systemImage: "plus") }
                 .disabled(inbox.link != .live)
             }
-            if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+            // No `ToolbarSpacer` here. It is a layout element, not a button: SwiftUI
+            // counts it as a slot while `_UIButtonBar` never creates an arranged
+            // subview for it, so the bar is asked to insert "one past the end"
+            // (FB15011577, "index = 5 expected to be less than or equal to 4").
+            // The fixed gap it provided is replaced by padding on the last item.
             ToolbarItem(placement: .topBarTrailing) {
                 if home == nil {
                     Button("Bot connection", systemImage: "gearshape") { showingSetup = true }

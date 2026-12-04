@@ -9,7 +9,11 @@ extension APIClient {
     func sendOrEmpty<T: Decodable>(endpoint: Endpoint, method: String) async throws -> T {
         do {
             return try await send(endpoint: endpoint, method: method)
-        } catch APIError.http(let statusCode, _) where statusCode == 404 || statusCode == 405 || statusCode == 501 {
+        } catch APIError.http(let statusCode, _) where statusCode == 400 || statusCode == 404 || statusCode == 405 || statusCode == 501 {
+            // 400 добавлен по факту: `/api/session/yolo` на сервере 0.23.x
+            // отвечает 400, а не 404 — и приложение считало это ошибкой
+            // (122 ответа за сутки). Для необязательного маршрута «не понял
+            // запрос» означает то же, что и «маршрута нет»: флага нет.
             let decoder = JSONDecoder()
             decoder.keyDecodingStrategy = .convertFromSnakeCase
             return try decoder.decode(T.self, from: Data("{}".utf8))
@@ -25,7 +29,11 @@ extension APIClient {
     ) async throws -> T {
         do {
             return try await send(endpoint: endpoint, method: method, body: body)
-        } catch APIError.http(let statusCode, _) where statusCode == 404 || statusCode == 405 || statusCode == 501 {
+        } catch APIError.http(let statusCode, _) where statusCode == 400 || statusCode == 404 || statusCode == 405 || statusCode == 501 {
+            // 400 добавлен по факту: `/api/session/yolo` на сервере 0.23.x
+            // отвечает 400, а не 404 — и приложение считало это ошибкой
+            // (122 ответа за сутки). Для необязательного маршрута «не понял
+            // запрос» означает то же, что и «маршрута нет»: флага нет.
             let decoder = JSONDecoder()
             decoder.keyDecodingStrategy = .convertFromSnakeCase
             return try decoder.decode(T.self, from: Data("{}".utf8))

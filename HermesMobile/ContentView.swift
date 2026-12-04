@@ -106,6 +106,18 @@ struct ContentView: View {
     }
 
     private func handleOpenURL(_ url: URL) {
+        // Ссылка из виджета-лаунчера: переключить раздел, а не открыть объект.
+        // Проверяется первой, потому что виджет обязан уметь только это — без
+        // токена, без сети и без App Group.
+        if let section = HermesDeepLink.sectionName(from: url) {
+            NotificationCenter.default.post(
+                name: .hermesOpenSection,
+                object: nil,
+                userInfo: ["tab": section]
+            )
+            return
+        }
+
         // A fresh request each time (new `id`) so a repeat invocation re-triggers navigation
         // even if the previous one's value still lingers downstream. The voice variant carries
         // `autoStartsVoiceInput` so the composer begins dictation once it appears (#338).

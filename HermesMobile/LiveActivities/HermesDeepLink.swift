@@ -1,5 +1,14 @@
 import Foundation
 
+extension Notification.Name {
+    /// Смена раздела по ссылке из виджета. Отправляется из `ContentView` при
+    /// получении `…://section?tab=…`, слушается списком сессий — он владеет
+    /// выбранной вкладкой. Уведомление вместо прямого вызова: у виджета нет
+    /// доступа к состоянию навигации, а протаскивать биндинг через весь дерево
+    /// ради одной ссылки — лишняя связность.
+    static let hermesOpenSection = Notification.Name("hermes.openSection")
+}
+
 enum HermesDeepLink {
     static var scheme: String {
         Bundle.main.object(forInfoDictionaryKey: "HermesURLScheme") as? String
@@ -91,6 +100,36 @@ enum HermesDeepLink {
 
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Host for switching a section rather than opening an object:
+    /// `hermes-agent://section?tab=bots`. Used by the Home Screen launcher widget,
+    /// which must stay credential-free — it carries a section name, nothing else.
+    static let sectionHost = "section"
+    static let sectionQueryItem = "tab"
+
+    /// Разделы, к которым можно перейти ссылкой. Список закрытый: виджет не
+    /// изобретает маршруты, а называет те, что приложение умеет открыть.
+    static let sectionNames = ["chats", "groups", "bots", "kanban", "settings"]
+
+    static func sectionURL(tab: String) -> URL? {
+        guard sectionNames.contains(tab) else { return nil }
+        var components = URLComponents()
+        components.scheme = scheme
+        components.host = sectionHost
+        components.queryItems = [URLQueryItem(name: sectionQueryItem, value: tab)]
+        return components.url
+    }
+
+    static func sectionName(from url: URL) -> String? {
+        guard url.scheme?.lowercased() == scheme,
+              url.host?.lowercased() == sectionHost
+        else { return nil }
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        guard let raw = components?.queryItems?.first(where: { $0.name == sectionQueryItem })?.value
+        else { return nil }
+        let name = raw.lowercased()
+        return sectionNames.contains(name) ? name : nil
     }
 
     /// Server-owned webui destination, shared by notification and Live Activity taps.

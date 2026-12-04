@@ -29,6 +29,43 @@ enum LauncherObjectKind: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Системные ячейки панели: то, что раньше было строками главной страницы.
+///
+/// Блок из восьми ячеек (4 × 2) стоит над личными плитками и заменяет список
+/// Tasks/Kanban/Skills/Plugins/Memory/Usage/Saved — при включённой панели эти
+/// строки больше не дублируются в списке, поэтому экран не растёт, а ужимается.
+enum SystemLauncherTarget: String, CaseIterable, Identifiable, Sendable {
+    case tasks, kanban, skills, plugins, memory, usage, saved, archived
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .tasks: String(localized: "Tasks")
+        case .kanban: String(localized: "Kanban")
+        case .skills: String(localized: "Skills")
+        case .plugins: String(localized: "Plugins")
+        case .memory: String(localized: "Memory")
+        case .usage: String(localized: "Usage")
+        case .saved: String(localized: "Saved")
+        case .archived: String(localized: "Archive")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .tasks: "checklist"
+        case .kanban: "rectangle.split.3x1"
+        case .skills: "hammer"
+        case .plugins: "puzzlepiece.extension"
+        case .memory: "brain"
+        case .usage: "chart.bar"
+        case .saved: "bookmark"
+        case .archived: "archivebox"
+        }
+    }
+}
+
 /// One tile of the 4 × 3 workspace launcher.
 ///
 /// `objectID` is the existing object's own identity — a bot profile name, a
@@ -90,6 +127,32 @@ struct LauncherAddSlot: Identifiable, Equatable {
     var id: Int { slot }
 }
 
+/// Настройки сетки лаунчера в приложении.
+///
+/// Сетка на домашнем экране телефона живёт по своим правилам (виджет 4×3), а
+/// внутри приложения высоту можно уменьшить: три ряда занимают много места над
+/// списком чатов, и владелец просил компактный вариант. Число столбцов всегда 4 —
+/// это ширина, а не вкус; меняется только число рядов.
+enum LauncherLayout {
+    static let rowsKey = "launcher.rows"
+    /// 1...2: один ряд личных плиток или оба.
+    static let rowOptions = [1, 2]
+    /// По умолчанию — один ряд. Панель должна освобождать место, а не занимать:
+    /// три ряда над списком чатов повторяли то, что и так делает док, и отнимали
+    /// экран. Полная сетка 4 × 3 остаётся выбором в «Customize».
+    static let defaultRows = 1
+
+    static func rows(in defaults: UserDefaults = .standard) -> Int {
+        let stored = defaults.object(forKey: rowsKey) as? Int ?? defaultRows
+        return min(max(stored, 1), LauncherStore.personalRows)
+    }
+
+    /// Сколько ячеек рисовать: 4 столбца × выбранное число рядов.
+    static func visibleSlots(rows: Int) -> Int {
+        LauncherStore.columns * min(max(rows, 1), LauncherStore.personalRows)
+    }
+}
+
 /// The 4 × 3 grid's contents, persisted per server.
 ///
 /// Stored in `UserDefaults` as JSON under a key scoped to the server host, the
@@ -97,10 +160,12 @@ struct LauncherAddSlot: Identifiable, Equatable {
 /// session on one server must never appear on another.
 @MainActor @Observable
 final class LauncherStore {
-    /// 4 columns × 3 rows, per the release spec.
+    /// Личный блок: 4 столбца × 2 ряда = 8 плиток. Восемь — предел, который
+    /// владелец назвал явно: больше не влезает в виджет 4 × 4, где верхние два
+    /// ряда занимает системный блок.
     static let columns = 4
-    static let rows = 3
-    static let capacity = columns * rows
+    static let personalRows = 2
+    static let capacity = columns * personalRows
 
     private(set) var items: [LauncherItem]
 

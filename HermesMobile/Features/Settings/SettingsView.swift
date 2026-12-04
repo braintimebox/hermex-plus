@@ -94,7 +94,10 @@ struct SettingsView: View {
     @AppStorage(SectionVisibilitySettings.skillsKey) private var showsSkillsSection = true
     @AppStorage(SectionVisibilitySettings.memoryKey) private var showsMemorySection = true
     @AppStorage(SectionVisibilitySettings.insightsKey) private var showsInsightsSection = true
-    @AppStorage(SectionVisibilitySettings.activeProfileKey) private var showsActiveProfileSection = false
+    // Must match SessionListView's default (true, UX ТЗ v0.2 §2.1): the toggle here
+    // and the row there read the same key, and two different defaults for one
+    // preference is exactly the duplication §6 forbids.
+    @AppStorage(SectionVisibilitySettings.activeProfileKey) private var showsActiveProfileSection = true
     @AppStorage(SectionVisibilitySettings.projectsKey) private var showsProjectsSection = true
     @AppStorage("sidebar_shows_saved_section") private var showsSavedSection = true
     @AppStorage(SectionVisibilitySettings.chatFilesKey) private var showsChatFilesButton = true
@@ -353,10 +356,10 @@ struct SettingsView: View {
 
                 SettingsCard(title: String(localized: "Main Page")) {
                     NavigationLink {
-                        NavigationCustomizationView()
+                        NavigationCustomizationView(server: server)
                     } label: {
                         SettingsAccessoryRow(
-                            title: String(localized: "Dock & order"),
+                            title: String(localized: "Customize"),
                             systemImage: "square.grid.2x2"
                         )
                     }
@@ -1951,7 +1954,7 @@ private struct SettingsToggleRow: View {
         Toggle(isOn: $isOn) {
             SettingsRowLabel(title: title, systemImage: systemImage)
         }
-        .toggleStyle(.switch)
+        .toggleStyle(HermesSwitchToggleStyle())
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     }
 }
@@ -2618,10 +2621,18 @@ struct AddServerView: View {
 ///   silently disappearing (the dead Groups tab came from the opposite);
 /// - the dock keeps at least one section, because an empty navigation is not a layout.
 struct NavigationCustomizationView: View {
+    /// Сервер нужен, чтобы показать в предпросмотре настоящие плитки, а не
+    /// нарисованную схему: настройка раскладки должна показывать результат,
+    /// а не описание результата.
+    var server: URL?
     @AppStorage(BotModeGate.isEnabledKey) private var botModeEnabled = true
     @AppStorage(SectionVisibilitySettings.kanbanKey) private var kanbanEnabled = true
     @AppStorage(NavigationPreferences.titlesKey) private var titlesRaw = ""
     @AppStorage(NavigationPreferences.customRowsKey) private var customRowsRaw = ""
+    /// Главная панель: показывать сетку и сколько в ней рядов. Ряды — только
+    /// внутри приложения; виджет на домашнем экране всегда 4 × 3.
+    @AppStorage(SectionVisibilitySettings.launcherKey) private var launcherVisible = true
+    @AppStorage(LauncherLayout.rowsKey) private var launcherRows = LauncherLayout.defaultRows
 
     @State private var dock: [NavigationPreferences.DockSection] = NavigationPreferences.dockOrder()
     @State private var sidebar: [NavigationPreferences.SidebarRow] = NavigationPreferences.sidebarOrder()
@@ -2629,12 +2640,14 @@ struct NavigationCustomizationView: View {
 
     var body: some View {
         List {
+            launcherPreviewSection
             dockSection
+            launcherSection
             sidebarSection
             renameSection
             customRowsSection
         }
-        .navigationTitle("Navigation")
+        .navigationTitle("Customize")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }
         .onChange(of: dock) { _, order in NavigationPreferences.setDockOrder(order) }
@@ -2700,6 +2713,41 @@ struct NavigationCustomizationView: View {
     }
 
     // MARK: Session list rows
+
+    // MARK: Home grid
+
+    /// Живой предпросмотр панели: та же сетка, что на главной, с теми же плитками.
+    @ViewBuilder
+    private var launcherPreviewSection: some View {
+        if launcherVisible, let server {
+            Section {
+                LauncherPreviewHost(server: server)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+            } header: {
+                Text("How the main page looks")
+            } footer: {
+                Text("This is the real panel with your tiles, not a mock-up. Shake the phone on the chat list to edit it.")
+            }
+        }
+    }
+
+    private var launcherSection: some View {
+        Section {
+            Toggle(isOn: $launcherVisible) {
+                Label("Home grid", systemImage: "square.grid.3x3.fill")
+            }
+            Picker("Rows", selection: $launcherRows) {
+                ForEach(LauncherLayout.rowOptions, id: \.self) { rows in
+                    Text("\(rows)").tag(rows)
+                }
+            }
+            .disabled(!launcherVisible)
+        } header: {
+            Text("Home grid")
+        } footer: {
+            Text("Four columns of shortcuts above the chat list. The row count applies inside the app only — the Home Screen widget is always 4 × 3.")
+        }
+    }
 
     private var sidebarSection: some View {
         Section {
@@ -2827,6 +2875,36 @@ struct NavigationCustomizationView: View {
             Text("Your rows")
         } footer: {
             Text("Your own links under the built-in rows. A row without a working link is kept here but not drawn on the list — the list never carries a dead button.")
+        }
+    }
+}
+
+/// Обёртка для предпросмотра панели в настройках: держит собственный `LauncherStore`,
+/// чтобы плитки были настоящими. Открытие и добавление здесь выключены — это пример,
+/// а не рабочий экран.
+private struct LauncherPreviewHost: View {
+    let server: URL
+
+    @State private var store: LauncherStore?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let store {
+                WorkspaceLauncherView(
+                    store: store,
+                    isEditing: .constant(false),
+                    onOpen: { _ in },
+                    onAdd: { _ in }
+                )
+                .allowsHitTesting(false)
+                .opacity(0.95)
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 60)
+            }
+        }
+        .onAppear {
+            if store == nil { store = LauncherStore(server: server) }
         }
     }
 }

@@ -449,6 +449,60 @@ private struct StreamingFadeBlockView: View {
     }
 }
 
+/// Кэш разобранного markdown.
+///
+/// Первопричина стопоров: `ChatMarkdownView.body` разбирал текст при КАЖДОЙ
+/// переоценке вида. А переоценивается он на каждом тике стрима — контейнер
+/// транскрипта зависит от массива строк, и массив меняется при каждом флаше.
+/// В итоге каждый токен заново парсил markdown **всех** видимых сообщений, а не
+/// только растущего: N × парсинг на токен, и главный поток не успевал отрисовать
+/// кадр. Отсюда фризы в секунды и залипания при прокрутке.
+///
+/// Кэш делает повторную переоценку O(1) на строку: разбор остаётся один на
+/// версию текста. Растущее сообщение всё равно разбирается заново (его текст
+/// меняется), но это одна строка, а не весь экран.
+final class MarkdownParseCache {
+    static let shared = MarkdownParseCache()
+
+    private final class Box {
+        let content: MarkdownContent
+        init(_ content: MarkdownContent) { self.content = content }
+    }
+
+    /// Ограничение по числу записей: разобранное дерево тяжелее исходного
+    /// текста, а видимых сообщений на экране десятки, не тысячи.
+    private let cache: NSCache<NSString, Box> = {
+        let cache = NSCache<NSString, Box>()
+        cache.countLimit = 256
+        return cache
+    }()
+
+    /// Разбирает текст или отдаёт готовый разбор.
+    /// - Returns: разбор и признак попадания в кэш (для честной телеметрии).
+    func content(for text: String, isStreaming: Bool) -> (content: MarkdownContent, wasCached: Bool) {
+        let key = text as NSString
+        if let cached = cache.object(forKey: key) {
+            return (cached.content, true)
+        }
+
+        // Замер только реального разбора: попадания в кэш не должны улучшать
+        // статистику парсинга, иначе метрика перестаёт показывать проблему.
+        // Две фазы: старая `.markdownParse` (для сопоставимости с baseline 3.9.36)
+        // и раздельная settled/streaming. Обе меряют только настоящий разбор.
+        let splitPhase: PhaseAggregator.Phase = isStreaming ? .markdownParseStream : .markdownParseSettled
+        let signpost = performanceSignposter.beginInterval("Markdown Parse")
+        PhaseTelemetry.shared.begin(.markdownParse)
+        PhaseTelemetry.shared.begin(splitPhase)
+        let parsed = MarkdownContent(text)
+        performanceSignposter.endInterval("Markdown Parse", signpost, "chars=\(text.count, privacy: .public)")
+        PhaseTelemetry.shared.end(splitPhase, context: ["chars": text.count])
+        PhaseTelemetry.shared.end(.markdownParse, context: ["chars": text.count])
+
+        cache.setObject(Box(parsed), forKey: key, cost: text.utf8.count)
+        return (parsed, false)
+    }
+}
+
 private struct ChatMarkdownView: View {
     let content: String
     let colorScheme: ColorScheme
@@ -459,17 +513,13 @@ private struct ChatMarkdownView: View {
     var body: some View {
         // HERMEX-FORK: #920 — parse here rather than inside `Markdown(_: String)`
         // so the parse alone is timed (same shape as upstream).
-        let signpost = performanceSignposter.beginInterval("Markdown Parse")
-        PhaseTelemetry.shared.begin(.markdownParse)
-        // HERMEX-FORK: 3.9.39 — разделяем парсинг settled и streaming контента.
-        // Старая фаза .markdownParse оставлена как есть, чтобы baseline 3.9.36
-        // (1874 сэмпла, p50 0,1 мс) оставался сопоставимым.
-        let splitPhase: PhaseAggregator.Phase = isStreaming ? .markdownParseStream : .markdownParseSettled
-        PhaseTelemetry.shared.begin(splitPhase)
-        let parsedContent = MarkdownContent(content)
-        performanceSignposter.endInterval("Markdown Parse", signpost, "chars=\(content.count, privacy: .public)")
-        PhaseTelemetry.shared.end(.markdownParse, context: ["chars": content.count])
-        PhaseTelemetry.shared.end(splitPhase, context: ["chars": content.count])
+        //
+        // Разбор идёт через кэш: раньше строка ниже парсила текст на каждой
+        // переоценке вида, то есть на каждом тике стрима для каждого видимого
+        // сообщения. Замер остаётся внутри кэша и срабатывает только на промахе.
+        // HERMEX-FORK: 3.9.39 — settled и streaming контент меряются раздельно;
+        // обе метрики снимаются внутри кэша и только на промахе.
+        let parsedContent = MarkdownParseCache.shared.content(for: content, isStreaming: isStreaming).content
 
         return Markdown(parsedContent)
             .markdownTheme(MarkdownUI.Theme.chat(

@@ -45,7 +45,21 @@ enum ActiveSessionStateRefreshResult: Equatable {
 @MainActor
 @Observable
 final class SessionListViewModel {
-    private(set) var sessions: [SessionSummary] = []
+    /// Список — источник для `sections`. Кэш ниже сбрасывается здесь же, поэтому
+    /// вычисление остаётся корректным при любом способе изменения (присваивание,
+    /// замена элемента, фильтрация).
+    private(set) var sessions: [SessionSummary] = [] {
+        didSet { cachedSections = nil }
+    }
+
+    /// Мемоизированный разбор списка на секции.
+    ///
+    /// Раньше `sections` было вычисляемым свойством: сортировка и пять проходов
+    /// с `Calendar.isDateInToday` выполнялись при КАЖДОМ проходе вида — а проход
+    /// случается на любое наблюдаемое изменение, включая прокрутку и хаптику.
+    /// Это и давало залипания на списке сессий. Теперь разбор один на изменение
+    /// списка, а не на кадр.
+    @ObservationIgnored private var cachedSections: [SessionListSection]?
 
     /// HERMEX-FORK 4.4.12: сервер отдаёт максимум 100 сессий за запрос и сообщает
     /// общее число в `total`. Без этих полей список молча показывал первую сотню
@@ -175,6 +189,15 @@ final class SessionListViewModel {
     }()
 
     var sections: [SessionListSection] {
+        if let cachedSections { return cachedSections }
+        let built = Self.buildSections(from: sessions)
+        cachedSections = built
+        return built
+    }
+
+    /// Чистое вычисление секций: без обращения к состоянию вида, поэтому
+    /// результат можно безопасно кэшировать.
+    private static func buildSections(from sessions: [SessionSummary]) -> [SessionListSection] {
         let sortedSessions = sessions.sorted { left, right in
             timestamp(for: left) > timestamp(for: right)
         }
@@ -183,15 +206,15 @@ final class SessionListViewModel {
 
         let calendar = Calendar.current
         let today = unpinned.filter { session in
-            guard let date = date(for: session) else { return false }
+            guard let date = date(from: session) else { return false }
             return calendar.isDateInToday(date)
         }
         let yesterday = unpinned.filter { session in
-            guard let date = date(for: session) else { return false }
+            guard let date = date(from: session) else { return false }
             return calendar.isDateInYesterday(date)
         }
         let earlier = unpinned.filter { session in
-            guard let date = date(for: session) else { return true }
+            guard let date = date(from: session) else { return true }
             return !calendar.isDateInToday(date) && !calendar.isDateInYesterday(date)
         }
 
@@ -280,15 +303,6 @@ final class SessionListViewModel {
         defer { isLoading = false }
         let generation = beginContextGeneration()
 
-        // 4.4.28: авто-переключение профиля опиралось на `activeProfileName`, а он
-        // пуст при первом открытии экрана — условие не срабатывало, и список
-        // оставался пустым, если активным был служебный профиль без сессий
-        // (у нас `coder`). Загружаем профили заранее, чтобы решение принималось
-        // по данным сервера, а не по пустому кэшу.
-        if activeProfileName == nil {
-            await loadActiveProfile()
-        }
-
         // Cache-first: paint cached sessions immediately so the list never waits
         // on the network (including the cold-start retry backoff added in 1.6.2).
         // The network result below replaces this placeholder on success, keeps it
@@ -309,6 +323,17 @@ final class SessionListViewModel {
         if paintedCacheFirst {
             sessions = cachedSessions
             isViewingCachedData = false
+        }
+
+        // 4.5.5: профиль грузится ПОСЛЕ первого кадра, а не перед ним.
+        //
+        // В 4.4.28 эта загрузка стояла выше отрисовки кэша: экран считался
+        // пустым, пока не ответит `/api/profiles`. В телеметрии этот запрос
+        // идёт 4,2 с медианой и 13,1 с худшим — всё это время пользователь
+        // видел недогруженный список и артефакты вместо своих сессий. Кэш от
+        // профиля не зависит: он ключуется сервером, а `profile` — уточнение.
+        if activeProfileName == nil {
+            await loadActiveProfile()
         }
 
         do {
@@ -1510,6 +1535,11 @@ final class SessionListViewModel {
     }
 
     private func date(for session: SessionSummary) -> Date? {
+        Self.date(from: session)
+    }
+
+    /// Статический вариант нужен чистому вычислению секций.
+    private static func date(from session: SessionSummary) -> Date? {
         let value = timestamp(for: session)
         guard value > 0 else { return nil }
         return Date(timeIntervalSince1970: value)

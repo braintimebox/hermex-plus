@@ -6,6 +6,9 @@ import WidgetKit
 struct HermesLiveActivityWidgetBundle: WidgetBundle {
     var body: some Widget {
         AgentRunLiveActivityWidget()
+        LauncherSmallWidget()
+        LauncherGridWidget()
+        LauncherFullWidget()
     }
 }
 
@@ -528,5 +531,188 @@ private enum AgentRunStatusStyle {
 private extension ActivityViewContext where Attributes == AgentRunActivityAttributes {
     var presentedState: AgentRunActivityAttributes.ContentState {
         state.presented(attributes: attributes, systemIsStale: isStale)
+    }
+}
+
+// MARK: - Home Screen launcher
+//
+// Три варианта одного и того же меню для домашнего экрана: 4 × 1, 4 × 2 и 4 × 3.
+// iOS не даёт произвольных размеров — есть small, medium и large, поэтому
+// «4 × 1» и «4 × 2» живут в medium (один и два ряда плиток), а «4 × 3» — в large
+// (три ряда, четвёртый остаётся воздухом, чтобы плитки не растягивались).
+//
+// Виджет намеренно не читает данные приложения: он не знает ни сервера, ни
+// токена и ничего не грузит. Его работа — открыть нужный раздел одним касанием.
+// Поэтому он одинаково работает и на переподписанной сборке без App Group.
+
+/// Плитка виджета: значок и подпись, ведёт на раздел приложения.
+private struct LauncherWidgetTile: Identifiable {
+    let id: String
+    let title: String
+    let systemImage: String
+    /// Имя раздела в схеме приложения (`HermesDeepLink.sectionNames`).
+    let section: String
+}
+
+private enum LauncherWidgetCatalog {
+    static let tiles: [LauncherWidgetTile] = [
+        .init(id: "chats", title: "Chats", systemImage: "bubble.left.and.bubble.right", section: "chats"),
+        .init(id: "bots", title: "Bots", systemImage: "cpu", section: "bots"),
+        .init(id: "groups", title: "Groups", systemImage: "person.3", section: "groups"),
+        .init(id: "kanban", title: "Kanban", systemImage: "rectangle.split.3x1", section: "kanban"),
+        .init(id: "settings", title: "Settings", systemImage: "gearshape", section: "settings"),
+        .init(id: "new", title: "New chat", systemImage: "square.and.pencil", section: "chats"),
+        .init(id: "voice", title: "Voice", systemImage: "mic", section: "chats"),
+        .init(id: "open", title: "Open", systemImage: "arrow.up.forward.app", section: "chats"),
+    ]
+
+    static func rows(_ count: Int) -> [[LauncherWidgetTile]] {
+        // Каждый ряд — своя четвёрка. Плиток в каталоге шесть, поэтому третий ряд
+        // может быть пустым: пустой ряд рисует заглушки, а не падает на диапазоне.
+        (0..<count).map { row in
+            let start = row * 4
+            guard start < tiles.count else { return [] }
+            return Array(tiles[start..<min(start + 4, tiles.count)])
+        }
+    }
+
+    /// Ссылка `…://section?tab=…`, собранная из схемы текущей сборки.
+    static func url(for section: String) -> URL? {
+        let scheme = Bundle.main.object(forInfoDictionaryKey: "HermesURLScheme") as? String
+            ?? "hermes-agent"
+        var components = URLComponents()
+        components.scheme = scheme
+        components.host = "section"
+        components.queryItems = [URLQueryItem(name: "tab", value: section)]
+        return components.url
+    }
+}
+
+/// Один ряд плиток; используется всеми тремя размерами.
+private struct LauncherWidgetRow: View {
+    let tiles: [LauncherWidgetTile]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<4, id: \.self) { index in
+                if index < tiles.count {
+                    let tile = tiles[index]
+                    Link(destination: LauncherWidgetCatalog.url(for: tile.section) ?? URL(string: "about:blank")!) {
+                        VStack(spacing: 5) {
+                            Image(systemName: tile.systemImage)
+                                .font(.system(size: 20, weight: .medium))
+                                .frame(maxWidth: .infinity)
+                            Text(tile.title)
+                                .font(.caption2)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                } else {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(.quaternary.opacity(0.18))
+                }
+            }
+        }
+    }
+}
+
+/// 2 × 2 — компактный виджет: четыре раздела квадратом.
+struct LauncherSmallWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "LauncherSmallWidget", provider: LauncherTimelineProvider(rowCount: 2)) { _ in
+            LauncherSmallWidgetView()
+        }
+        .configurationDisplayName("Launcher 2 × 2")
+        .description("Four section shortcuts in a square.")
+        .supportedFamilies([.systemSmall])
+    }
+}
+
+/// 4 × 2 — меню плюс «New chat».
+struct LauncherGridWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "LauncherGridWidget", provider: LauncherTimelineProvider(rowCount: 2)) { _ in
+            LauncherWidgetView(rowCount: 2)
+        }
+        .configurationDisplayName("Launcher 4 × 2")
+        .description("Eight shortcuts: sections and a new chat.")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+/// 4 × 3 — полная панель в размере large.
+struct LauncherFullWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "LauncherFullWidget", provider: LauncherTimelineProvider(rowCount: 3)) { _ in
+            LauncherWidgetView(rowCount: 3)
+        }
+        .configurationDisplayName("Launcher 4 × 3")
+        .description("The whole launcher on the Home Screen.")
+        .supportedFamilies([.systemLarge])
+    }
+}
+
+private struct LauncherTimelineProvider: TimelineProvider {
+    let rowCount: Int
+
+    func placeholder(in context: Context) -> LauncherEntry { LauncherEntry(date: Date()) }
+    func getSnapshot(in context: Context, completion: @escaping (LauncherEntry) -> Void) {
+        completion(LauncherEntry(date: Date()))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<LauncherEntry>) -> Void) {
+        // Данных нет и они не нужны: содержимое статично, поэтому одна запись
+        // без запроса обновления — виджет не тратит батарею и не ходит в сеть.
+        completion(Timeline(entries: [LauncherEntry(date: Date())], policy: .never))
+    }
+}
+
+private struct LauncherEntry: TimelineEntry {
+    let date: Date
+}
+
+/// Квадратный виджет: две колонки, две строки, четыре плитки.
+private struct LauncherSmallWidgetView: View {
+    private let columns = [
+        GridItem(.flexible(), spacing: 6),
+        GridItem(.flexible(), spacing: 6),
+    ]
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 6) {
+            ForEach(Array(LauncherWidgetCatalog.tiles.prefix(4).enumerated()), id: \.element.id) { _, tile in
+                Link(destination: LauncherWidgetCatalog.url(for: tile.section) ?? URL(string: "about:blank")!) {
+                    VStack(spacing: 3) {
+                        Image(systemName: tile.systemImage)
+                            .font(.system(size: 17, weight: .medium))
+                        Text(tile.title)
+                            .font(.system(size: 9))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            }
+        }
+        .padding(8)
+        .containerBackground(.background, for: .widget)
+    }
+}
+
+private struct LauncherWidgetView: View {
+    let rowCount: Int
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(0..<rowCount, id: \.self) { row in
+                LauncherWidgetRow(tiles: LauncherWidgetCatalog.rows(rowCount)[row])
+            }
+        }
+        .padding(10)
+        .containerBackground(.background, for: .widget)
     }
 }

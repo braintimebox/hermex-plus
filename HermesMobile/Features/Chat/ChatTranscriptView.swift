@@ -162,7 +162,11 @@ struct ChatTranscriptView: View {
 
     var body: some View {
         if isLoading && messages.isEmpty {
-            ChatTranscriptLoadingSkeletonView()
+            // 4.5.9: пустой экран вместо серых полос. Скелетон — это служебное
+            // состояние («идёт загрузка»), а не сообщение; пользователь видит
+            // недогрузку и читает её как поломку. Пока данных нет — показывать
+            // нечего, и это честнее, чем имитация контента.
+            Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let errorMessage, messages.isEmpty {
             ContentUnavailableView {
@@ -531,22 +535,35 @@ struct ChatTranscriptView: View {
         // One clock read per body pass; each row compares its timestamp to it.
         let now = Date()
 
-        return VStack(spacing: transcriptSpacing) {
-            olderMessagesButton(proxy: proxy)
+        // Ленивый контейнер — принципиально: на странице 200 сообщений, и
+        // неленивый `VStack` раскладывал их все сразу. При прокрутке вглубь кадр
+        // оплачивал раскладку сотен богатых текстовых ячеек, отсюда 3 fps, хотя
+        // разбор markdown стоит 0,1 мс — виноват layout, а не парсинг.
+        //
+        // Нижний анкер остаётся СНАРУЖИ ленивого стека: внутри он не смонтирован,
+        // пока не долистан, и `scrollTo(bottomAnchorID)` уводил ниже содержимого
+        // (чёрный экран по ↓). Хвостовые блоки тоже снаружи: они относятся к
+        // текущему ответу и должны быть смонтированы всегда.
+        return VStack(spacing: 0) {
+            LazyVStack(spacing: transcriptSpacing) {
+                olderMessagesButton(proxy: proxy)
 
-            if let compressionReferenceCard, compressionReferenceCard.afterRenderID == nil {
-                compressionReferenceCardView(compressionReferenceCard)
+                if let compressionReferenceCard, compressionReferenceCard.afterRenderID == nil {
+                    compressionReferenceCardView(compressionReferenceCard)
+                }
+
+                ForEach(displayedTranscriptMessages) { transcriptMessage in
+                    transcriptRow(for: transcriptMessage, proxy: proxy, now: now)
+                }
             }
 
-            ForEach(displayedTranscriptMessages) { transcriptMessage in
-                transcriptRow(for: transcriptMessage, proxy: proxy, now: now)
+            VStack(spacing: transcriptSpacing) {
+                transcriptLooseBlocks
+                liveResponseBlocks
+                workingRow
+                turnChangesCard
+                inlineCommitButton
             }
-
-            transcriptLooseBlocks
-            liveResponseBlocks
-            workingRow
-            turnChangesCard
-            inlineCommitButton
 
             Color.clear
                 .frame(height: 1)

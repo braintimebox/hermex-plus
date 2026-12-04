@@ -174,6 +174,20 @@ struct BotRoomEvent: Identifiable, Equatable {
     }
     var systemText: String { systemText(in: nil) }
 
+    /// Служебная строка, которой не место в истории переписки.
+    ///
+    /// Неудача, отмена и «остановка запрошена» — это состояние последней попытки,
+    /// а не реплика. В истории они копились (четыре «Stop requested» подряд) и
+    /// читались как переписка, хотя ничего не сообщали о разговоре. Актуальное
+    /// состояние показывает карточка действия и полоса композера; прошлые попытки
+    /// остаются в логе, но не в тексте.
+    var isTransientServiceLine: Bool {
+        switch kind {
+        case "turn.failed", "turn.cancelled", "room.stop_requested": return true
+        default: return false
+        }
+    }
+
     /// One line per participant, with the author's name on it: a room answers with several
     /// bots at once, and "Turn failed" without a name is a line nobody can act on.
     func systemText(in room: BotGroupRoom?) -> String {

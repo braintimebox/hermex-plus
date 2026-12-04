@@ -262,7 +262,9 @@ VStack(alignment: .leading, spacing: 8) {
                         // Recovery with nothing on screen yet is the first load: the
                         // same skeleton as a Sessions chat, not a status line.
                         if model.connectionState == .recovering && !model.hasRecentTranscript {
-                            ChatTranscriptLoadingSkeletonView()
+                            // 4.5.9: см. ChatTranscriptView — служебные
+                            // плейсхолдеры не рисуются.
+                            Color.clear
                         } else if model.connectionState == .connected {
                             ContentUnavailableView {
                                 Image(systemName: "bubble.left.and.bubble.right")
@@ -302,28 +304,39 @@ VStack(alignment: .leading, spacing: 8) {
                 .accessibilityValue(model.titleFace.accessibilityValue ?? "")
                 .accessibilityHint(Text("Opens this bot’s profile."))
             }
-            if model.delegatedWork.hasWorkers {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingDelegatedWork = true
-                        Task { await model.delegatedWork.refresh() }
-                    } label: {
-                        Image(systemName: "person.2")
-                            .overlay(alignment: .topTrailing) {
-                                Text("\(min(model.delegatedWork.activeCount, 99))")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(.black)
-                                    .frame(minWidth: 15, minHeight: 15)
-                                    .background(.green, in: Capsule())
-                                    .offset(x: 7, y: -7)
-                            }
+            // Как в обычных чатах и в комнатах ботов: один кластер, слоты
+            // существуют с первого кадра. Сеть влияет только на доступность
+            // действия (disabled), а не на наличие кнопки — поэтому шапка
+            // не «догружается» и не дёргается при подключении.
+            ToolbarItem(placement: .topBarTrailing) {
+                ChatToolbarActionCluster {
+                    ChatToolbarActionSlot {
+                        BotSessionControlMenu(settings: model.chatControls)
+                            .disabled(model.chatControls.controls.isEmpty)
+                            .accessibilityLabel(Text("Session controls"))
                     }
-                    .accessibilityLabel("Delegated work, \(model.delegatedWork.activeCount) active workers")
-                    .accessibilityHint(Text("Shows worker status, recent output, and interrupt controls."))
+                    ChatToolbarActionSlot {
+                        Button {
+                            showingDelegatedWork = true
+                            Task { await model.delegatedWork.refresh() }
+                        } label: {
+                            Image(systemName: "person.2")
+                                .overlay(alignment: .topTrailing) {
+                                    if model.delegatedWork.activeCount > 0 {
+                                        Text("\(min(model.delegatedWork.activeCount, 99))")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundStyle(.black)
+                                            .frame(minWidth: 15, minHeight: 15)
+                                            .background(.green, in: Capsule())
+                                            .offset(x: 7, y: -7)
+                                    }
+                                }
+                        }
+                        .disabled(!model.delegatedWork.hasWorkers)
+                        .accessibilityLabel("Delegated work, \(model.delegatedWork.activeCount) active workers")
+                        .accessibilityHint(Text("Shows worker status, recent output, and interrupt controls."))
+                    }
                 }
-            }
-            if !model.chatControls.controls.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) { BotSessionControlMenu(settings: model.chatControls) }
             }
         }
         .toolbar(removing: .title)

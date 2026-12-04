@@ -482,7 +482,10 @@ struct ChatView: View {
             isWaitingForStream: viewModel.activeStreamID != nil,
             isCancellingStream: viewModel.isCancellingStream,
             readOnlyMessage: composerReadOnlyMessage,
-            errorMessage: viewModel.sendErrorMessage,
+            // 4.5.6: ошибка отправки не показывается — сообщение уходит в очередь
+            // досылки, повтор идемпотентен по clientMessageId. Видимая строка
+            // здесь означала «твоё сообщение не ушло», хотя оно уже в очереди.
+            errorMessage: nil,
             configurationErrorMessage: viewModel.composerConfigurationErrorMessage,
             contextWindowSnapshot: viewModel.contextWindowSnapshot,
             gitViewModel: gitAvailabilityViewModel,
@@ -802,10 +805,9 @@ struct ChatView: View {
     private var chatContent: some View {
         ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
-                if viewModel.isViewingCachedData {
-                    ChatOfflineCacheBanner()
-                }
-
+                // Кэш рисуется молча: сохранённый транскрипт — это первый кадр,
+                // а не статус. Плашка «Offline — viewing cached version» убрана
+                // по требованию владельца: она объявляла то, что и так работает.
                 listenPlaybackBar
 
                 messageContent
@@ -973,17 +975,19 @@ struct ChatView: View {
                             }
                         }
 
-                        // Chat search — left of Files, same style.
-                        if !viewModel.messages.isEmpty {
-                            ChatToolbarActionSlot {
-                                Button {
-                                    showingChatSearch = true
-                                } label: {
-                                    Label("Search", systemImage: "magnifyingglass")
-                                }
-                                .disabled(viewModel.isViewingCachedData)
-                                .accessibilityLabel("Search chat")
+                        // 4.5.10: слот поиска больше не появляется после загрузки.
+                        // Раньше он был обёрнут в `if !messages.isEmpty`, поэтому шапка
+                        // росла на глазах: сначала одна иконка, потом две. Теперь слот
+                        // есть с первого кадра и просто неактивен, пока искать нечего —
+                        // состав шапки стабилен, движения нет.
+                        ChatToolbarActionSlot {
+                            Button {
+                                showingChatSearch = true
+                            } label: {
+                                Label("Search", systemImage: "magnifyingglass")
                             }
+                            .disabled(viewModel.messages.isEmpty || viewModel.isViewingCachedData)
+                            .accessibilityLabel("Search chat")
                         }
 
                         // Third action — appears ONLY when the agent is waiting
@@ -1661,7 +1665,10 @@ struct ChatView: View {
 
             ChatTranscriptView(
             isLoading: viewModel.isLoading,
-            errorMessage: viewModel.errorMessage,
+            // 4.5.6: ошибка загрузки не выводится на экран. Транспортный сбой
+            // приложение лечит повтором, а строка о нём занимала место над
+            // транскриптом и требовала внимания без выгоды. Факт остаётся в логе.
+            errorMessage: nil,
             messages: viewModel.messages,
             pinnedScrollTarget: pinnedScrollTarget,
             onPinnedScrollConsumed: {

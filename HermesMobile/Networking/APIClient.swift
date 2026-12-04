@@ -3,6 +3,10 @@ import Foundation
 actor APIClient {
     let baseURL: URL
     let session: URLSession
+    /// Transport for calls that may legitimately take minutes. A `URLSession`
+    /// fixes its resource ceiling in configuration, so one session cannot serve
+    /// both a 60 s JSON call and a 180 s download.
+    let longSession: URLSession
     let publicMediaSession: URLSession
     /// The redirect guard wired into both default sessions. Strips the user's
     /// custom headers when the server redirects a same-origin request to a
@@ -21,6 +25,21 @@ actor APIClient {
     /// Internal, not private, because the upload and transcribe extensions build
     /// their multipart requests by hand and need the same header injection (#61).
     let customHeaderProvider: @Sendable () -> [CustomHeader]
+
+    /// Один запрос в полёте на URL (только идемпотентные GET без тела).
+    ///
+    /// Привычка, которую это лечит, видна в телеметрии: `/api/session` — восемь
+    /// вызовов за 45 минут и все восемь `cancelled`. Экран стартует загрузку,
+    /// вид пересоздаётся, ожидающая задача отменяется — и следом идёт новый
+    /// запрос. На медленном сервере (профили 13 с) это очередь отмен и повторов.
+    ///
+    /// Общий запрос живёт в отдельной задаче, поэтому отмена одного ожидающего
+    /// не убивает работу для остальных: остальные получат тот же результат.
+    private var inFlightGET: [String: Task<(Data, HTTPURLResponse), Error>] = [:]
+
+    /// Сколько раз запрос не пошёл в сеть, потому что уже был в полёте.
+    /// Величина нужна телеметрии: рост означает, что экраны дублируют загрузку.
+    private(set) var coalescedGETRequests = 0
 
     init(
         baseURL: URL,
@@ -44,12 +63,20 @@ actor APIClient {
         let resolvedSession = session ?? Self.makeDefaultSession(delegate: redirectHeaderStripper)
         let resolvedPublicMediaSession = publicMediaSession
             ?? Self.makeDefaultPublicMediaSession(delegate: redirectHeaderStripper)
+        // An injected session is what tests drive, so the long path reuses it:
+        // creating a second live transport would bypass the injected stub.
+        let resolvedLongSession = session
+            ?? Self.makeLongSession(delegate: redirectHeaderStripper)
         self.session = resolvedSession
+        self.longSession = resolvedLongSession
         self.publicMediaSession = resolvedPublicMediaSession
         // Only the sessions we created carry our delegate and must be invalidated;
         // an injected session is the caller's to manage.
         var ownedSessions: [URLSession] = []
-        if session == nil { ownedSessions.append(resolvedSession) }
+        if session == nil {
+            ownedSessions.append(resolvedSession)
+            ownedSessions.append(resolvedLongSession)
+        }
         if publicMediaSession == nil { ownedSessions.append(resolvedPublicMediaSession) }
         self.ownedSessions = ownedSessions
 
@@ -211,6 +238,13 @@ actor APIClient {
         if let timeout { request.timeoutInterval = timeout }
         // Custom headers first, then built-ins so Accept/Content-Type always win.
         customHeaderProvider().apply(to: &request)
+        // 4.5.8: одно имя на действие уезжает вместе с запросом. Сервер и агент
+        // пишут его в свои строки, поэтому цепочку «тап → ответ модели» можно
+        // собрать выборкой по одному идентификатору, а не сверкой двух логов
+        // по времени. Без заголовка сервер работает как раньше.
+        if let traceId = TraceChain.shared.currentTraceId {
+            request.setValue(traceId, forHTTPHeaderField: "X-Hermes-Trace")
+        }
         request.setValue(accept, forHTTPHeaderField: "Accept")
 
         if let encodedBody {
@@ -218,6 +252,43 @@ actor APIClient {
             request.httpBody = encodedBody
         }
 
+        // Дедупликация идемпотентных запросов. POST/PATCH с телом не трогаем:
+        // повтор такой операции меняет состояние, и склеивать её нельзя.
+        guard method == "GET", encodedBody == nil else {
+            return try await perform(request, endpoint: endpoint, method: method, timeout: timeout)
+        }
+
+        let dedupeKey = request.url?.absoluteString ?? endpoint.url(relativeTo: baseURL).absoluteString
+        if let existing = inFlightGET[dedupeKey] {
+            coalescedGETRequests += 1
+            return try await existing.value
+        }
+
+        let shared = Task { [self] () -> (Data, HTTPURLResponse) in
+            do {
+                let value = try await perform(request, endpoint: endpoint, method: method, timeout: timeout)
+                await clearInFlight(dedupeKey)
+                return value
+            } catch {
+                await clearInFlight(dedupeKey)
+                throw error
+            }
+        }
+        inFlightGET[dedupeKey] = shared
+        return try await shared.value
+    }
+
+    private func clearInFlight(_ key: String) {
+        inFlightGET[key] = nil
+    }
+
+    /// Единственная точка, где запрос реально уходит и пишется спан.
+    private func perform(
+        _ request: URLRequest,
+        endpoint: Endpoint,
+        method: String,
+        timeout: TimeInterval?
+    ) async throws -> (Data, HTTPURLResponse) {
         // v2 telemetry: every request passes through here, so this is the one
         // place that can answer "was it the network, the server, or us".
         // The endpoint is normalised (ids collapsed) so paths cannot leak data.
@@ -237,8 +308,11 @@ actor APIClient {
 
         let data: Data
         let response: URLResponse
+        // Long calls opt into the long ceiling explicitly; everything else stays
+        // under the short one, so a dead connection costs seconds, not minutes.
+        let transport = (timeout ?? 0) >= SessionTimeouts.longCallThreshold ? longSession : session
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await transport.data(for: request)
         } catch {
             spanOutcome = (error as? URLError)?.code == .cancelled ? .cancelled : .failure
             spanErrorKind = (error as? URLError)?.code == .cancelled ? "cancelled" : "network"
@@ -346,7 +420,7 @@ actor APIClient {
         customHeaderProvider().apply(to: &request)
         request.setValue("*/*", forHTTPHeaderField: "Accept")
 
-        let (tempURL, response) = try await session.download(for: request)
+        let (tempURL, response) = try await longSession.download(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.http(statusCode: -1, body: nil)
         }
@@ -404,15 +478,31 @@ enum SessionTimeouts {
     /// Time allowed between bytes of a response. The host is reachable and
     /// answering, so a gap this long means it stopped.
     static let request: TimeInterval = 30
-    /// Ceiling for a whole transfer. Slow server-side work is already handled
-    /// per-request (git commit messages, raw file downloads pass 180s explicitly),
-    /// so this stays well below the 7-day default without cutting those short.
-    static let resource: TimeInterval = 300
+    /// Ceiling for a whole transfer on the default session.
+    ///
+    /// This used to be 300 s, and the field data showed why that is too much:
+    /// a connection that dies without a FIN keeps the transfer open until the
+    /// ceiling, so a user saw a five-minute "hang" (`http.request` max 300.04 s,
+    /// session load 305.10 s). Sixty seconds is longer than any healthy JSON
+    /// call needs and short enough to surface as an error the UI can explain.
+    static let resource: TimeInterval = 60
+    /// Ceiling for calls that are legitimately slow: raw file downloads and
+    /// commit-message generation already pass `timeout: 180`.
+    static let longResource: TimeInterval = 600
+    /// A caller passing at or above this `timeout:` is routed to the long
+    /// session; below it, the short ceiling protects the user from a stall.
+    static let longCallThreshold: TimeInterval = 120
 
     /// Applied to both default session configurations, so the two cannot drift.
     static func apply(to configuration: URLSessionConfiguration) {
         configuration.timeoutIntervalForRequest = request
         configuration.timeoutIntervalForResource = resource
+    }
+
+    /// Same request interval, long resource ceiling: only the transport differs.
+    static func applyLong(to configuration: URLSessionConfiguration) {
+        configuration.timeoutIntervalForRequest = request
+        configuration.timeoutIntervalForResource = longResource
     }
 }
 
@@ -432,12 +522,24 @@ private extension APIClient {
         return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
     }
 
+    static func makeLongSession(delegate: URLSessionDelegate?) -> URLSession {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpCookieStorage = .shared
+        configuration.httpCookieAcceptPolicy = .always
+        configuration.httpShouldSetCookies = true
+        SessionTimeouts.applyLong(to: configuration)
+        return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    }
+
     static func makeDefaultPublicMediaSession(delegate: URLSessionDelegate?) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.httpCookieAcceptPolicy = .never
         configuration.httpShouldSetCookies = false
-        applySessionTimeouts(to: configuration)
+        // Media transfers are the one class that legitimately outlives a minute
+        // on cellular: images, audio and downloads. JSON goes through the short
+        // session instead, so a dead socket there costs seconds, not minutes.
+        SessionTimeouts.applyLong(to: configuration)
         return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
     }
 }

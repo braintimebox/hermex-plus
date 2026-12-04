@@ -7,14 +7,23 @@ import SwiftUI
 /// are added: an empty cell is an "Add" affordance, not a hole.
 struct WorkspaceLauncherView: View {
     @Bindable var store: LauncherStore
+    /// Режим правки: включается встряхиванием телефона, как на домашнем экране iOS.
+    /// В нём плитки «дрожат» и показывают кнопку удаления; выход — повторное встряхивание.
+    var isEditing: Binding<Bool> = .constant(false)
     /// Opens the object a tile names. The caller decides which section to switch
     /// to and which object to show.
     let onOpen: (LauncherItem) -> Void
+    /// Открывает системную ячейку (Tasks, Skills, Memory…). Панель сама не знает,
+    /// куда ведёт ячейка: маршруты живут в списке сессий.
+    var onOpenSystem: (SystemLauncherTarget) -> Void = { _ in }
     /// Presents the picker that adds an existing object.
     let onAdd: (Int) -> Void
 
     @State private var renaming: LauncherItem?
     @State private var renameText = ""
+    /// Число рядов внутри приложения. Виджет на домашнем экране не зависит от
+    /// этой настройки: у него своя геометрия (4 × 3).
+    @AppStorage(LauncherLayout.rowsKey) private var rows = LauncherLayout.defaultRows
 
     private let columns = Array(
         repeating: GridItem(.flexible(), spacing: 10),
@@ -22,8 +31,46 @@ struct WorkspaceLauncherView: View {
     )
 
     var body: some View {
+        VStack(spacing: 12) {
+            systemBlock
+            personalBlock
+        }
+        .sheet(item: $renaming) { item in
+            renameSheet(item)
+        }
+    }
+
+    /// Верхний блок: 4 × 2 системных ячеек, которые заменяют строки главной.
+    private var systemBlock: some View {
         LazyVGrid(columns: columns, spacing: 10) {
-            ForEach(0..<LauncherStore.capacity, id: \.self) { slot in
+            ForEach(SystemLauncherTarget.allCases) { target in
+                Button {
+                    onOpenSystem(target)
+                } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: target.systemImage)
+                            .font(.system(size: 20, weight: .medium))
+                            .frame(height: 26)
+                        Text(target.title)
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 72)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(target.title))
+            }
+        }
+    }
+
+    /// Нижний блок: личные плитки, до восьми.
+    private var personalBlock: some View {
+        LazyVGrid(columns: columns, spacing: 10) {
+            ForEach(0..<LauncherLayout.visibleSlots(rows: rows), id: \.self) { slot in
                 if let item = store.item(atSlot: slot) {
                     tile(item)
                 } else {
@@ -32,9 +79,7 @@ struct WorkspaceLauncherView: View {
             }
         }
         .animation(.snappy(duration: 0.22), value: store.items)
-        .sheet(item: $renaming) { item in
-            renameSheet(item)
-        }
+        .animation(.snappy(duration: 0.22), value: isEditing.wrappedValue)
     }
 
     // MARK: - Cells
@@ -73,8 +118,25 @@ struct WorkspaceLauncherView: View {
                     .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
             )
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(alignment: .topLeading) {
+                if isEditing.wrappedValue {
+                    Button {
+                        store.remove(item)
+                    } label: {
+                        Image(systemName: "minus.circle.fill")
+                            .font(.system(size: 20))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, .red)
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: -6, y: -6)
+                    .accessibilityLabel(Text("Remove \(item.displayLabel)"))
+                }
+            }
+            .jiggle(isActive: isEditing.wrappedValue)
         }
         .buttonStyle(.plain)
+        .allowsHitTesting(!isEditing.wrappedValue)
         .accessibilityLabel(Text("\(item.kind.title): \(item.displayLabel)"))
         .contextMenu {
             Button {
@@ -188,4 +250,67 @@ struct WorkspaceLauncherView: View {
         }
         .presentationDetents([.medium])
     }
+}
+
+/// Ловит встряхивание устройства. SwiftUI не доставляет motion-события, поэтому
+/// нужен первый респондер UIKit: невидимый контроллер, который перехватывает
+/// `motionEnded(.motionShake)` и отдаёт наружу одно событие.
+struct ShakeDetector: UIViewControllerRepresentable {
+    let onShake: () -> Void
+
+    func makeUIViewController(context: Context) -> ShakeHostController {
+        ShakeHostController(onShake: onShake)
+    }
+
+    func updateUIViewController(_ controller: ShakeHostController, context: Context) {
+        controller.onShake = onShake
+    }
+}
+
+final class ShakeHostController: UIViewController {
+    var onShake: () -> Void
+
+    init(onShake: @escaping () -> Void) {
+        self.onShake = onShake
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var canBecomeFirstResponder: Bool { true }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        becomeFirstResponder()
+    }
+
+    override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        if motion == .motionShake { onShake() }
+        super.motionEnded(motion, with: event)
+    }
+}
+
+/// Дрожание плитки в режиме правки.
+///
+/// Раньше поворот шёл от 0 к 1.2° и обратно — плитка «кивала», а не дрожала, и
+/// при остановке замирала под углом. Здесь фазы идут от −1° к 1°, симметрично и
+/// бесконечно, а при выходе из правки угол возвращается в ноль.
+struct JiggleEffect: ViewModifier {
+    let isActive: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .phaseAnimator([false, true], trigger: isActive) { view, phase in
+                view
+                    .rotationEffect(.degrees(isActive ? (phase ? 1.0 : -1.0) : 0))
+                    .scaleEffect(isActive ? 1.0 : 1.0)
+            } animation: { _ in
+                .easeInOut(duration: 0.14)
+            }
+    }
+}
+
+extension View {
+    func jiggle(isActive: Bool) -> some View { modifier(JiggleEffect(isActive: isActive)) }
 }

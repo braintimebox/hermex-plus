@@ -56,6 +56,13 @@ final class ComposerFilePathSearch {
     /// workspace, and the worst a stale row can do is send the viewer after a
     /// file the server no longer has, which the viewer already reports.
     private var listings: [String: [FileTreeNode]] = [:]
+    /// Каталоги, на которые сервер ответил отказом.
+    ///
+    /// Без этого набора промах не запоминался: каждый ввод символа заново
+    /// спрашивал несуществующий каталог. В суточной телеметрии это дало 370
+    /// ответов 404 на `/api/files` — больше, чем все остальные ошибки вместе.
+    /// Отрицательный ответ считается ответом до смены сессии или workspace.
+    private var failedListings: Set<String> = []
     private var loadedSessionID: String?
     /// Bumped per query so a listing that lands after a newer query never
     /// overwrites the rows on screen.
@@ -131,14 +138,25 @@ final class ComposerFilePathSearch {
 
         guard !Self.climbsOutOfWorkspace(directory) else { return [] }
         if let cached = listings[directory] { return cached }
+        // Уже известно, что каталога нет: повторный вопрос тратил бы соединение
+        // и загрязнял телеметрию той же ошибкой.
+        if failedListings.contains(directory) { return [] }
 
         let cacheGeneration = self.cacheGeneration
-        let response = try await apiClient.directoryList(sessionID: sessionID, path: directory)
-        guard cacheGeneration == self.cacheGeneration else { throw CancellationError() }
+        do {
+            let response = try await apiClient.directoryList(sessionID: sessionID, path: directory)
+            guard cacheGeneration == self.cacheGeneration else { throw CancellationError() }
 
-        let nodes = Self.nodes(from: response.entries ?? [], in: directory)
-        listings[directory] = nodes
-        return nodes
+            let nodes = Self.nodes(from: response.entries ?? [], in: directory)
+            listings[directory] = nodes
+            return nodes
+        } catch {
+            // Отмену не запоминаем: каталог остался неотвеченным, а не пустым.
+            if !(error is CancellationError), cacheGeneration == self.cacheGeneration {
+                failedListings.insert(directory)
+            }
+            throw error
+        }
     }
 
     /// Forgets every listing.
@@ -154,6 +172,7 @@ final class ComposerFilePathSearch {
         generation &+= 1
         cacheGeneration &+= 1
         listings.removeAll()
+        failedListings.removeAll()
         loadedSessionID = nil
         matches = []
         isLoading = false
@@ -164,6 +183,7 @@ final class ComposerFilePathSearch {
         guard sessionID != loadedSessionID else { return }
         cacheGeneration &+= 1
         listings.removeAll()
+        failedListings.removeAll()
         loadedSessionID = sessionID
     }
 

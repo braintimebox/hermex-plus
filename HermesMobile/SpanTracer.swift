@@ -141,7 +141,17 @@ final class SpanTracer {
         span.outcome = outcome
         span.lock.unlock()
 
-        let duration = span.durationMs ?? 0
+        // Потолок длительности спана.
+        //
+        // Спан может пережить сон приложения: в логе за 30.11 есть `http.request`
+        // длительностью 6 876 649 мс (1,9 часа), которого не было — в него попал
+        // весь сон. Такой «максимум» отравляет отчёт. Легитимный предел — длинная
+        // сессия (600 с), поэтому всё, что выше 15 минут, помечается как
+        // прерванное сном и обрезается до потолка.
+        let rawDuration = span.durationMs ?? 0
+        let suspensionCeilingMs: Double = 900_000
+        let wasSuspended = rawDuration > suspensionCeilingMs
+        let duration = wasSuspended ? suspensionCeilingMs : rawDuration
         if let parent {
             parent.lock.lock()
             parent.childCoveredMs += duration
@@ -156,6 +166,10 @@ final class SpanTracer {
             "durationMs": duration,
             "outcome": outcome.rawValue,
         ]
+        if wasSuspended {
+            extras["suspendedMs"] = rawDuration
+            extras["clipped"] = true
+        }
         if let parentId { extras["parentSpanId"] = parentId }
         if let opId = currentOperationId { extras["operationId"] = opId }
         if let exclusive = span.exclusiveDurationMs { extras["exclusiveDurationMs"] = exclusive }

@@ -19,7 +19,9 @@ extension APIClient {
 
         request.httpBody = body
 
-        let (responseData, response) = try await session.data(for: request)
+        // Uploads are slow by nature (multipart over cellular); the short JSON
+        // ceiling would abort a healthy transfer.
+        let (responseData, response) = try await longSession.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.http(statusCode: -1, body: nil)
         }

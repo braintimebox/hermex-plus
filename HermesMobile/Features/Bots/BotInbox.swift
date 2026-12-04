@@ -337,6 +337,14 @@ import UIKit
                     isViewingCachedRooms = true
                 }
             }
+            // 4.5.5: боты тоже из кэша. До этого кэшировались только комнаты,
+            // поэтому «Боты» каждый раз ждали `profiles.list` — экран открывался
+            // пустым при любом медленном ответе. Ростер лежит в том же снимке.
+            if profiles.isEmpty,
+               let cachedProfiles = BotInboxCache.load(server: server, connectionID: saved.id)?.profiles {
+                let paintedBots = cachedProfiles.compactMap(BotProfile.init)
+                if !paintedBots.isEmpty { profiles = paintedBots }
+            }
             if seen.isEmpty { seen = unread.load(connectionID: saved.id) }
             if roomFlags == BotRoomOrganizeStore.Flags() { roomFlags = roomStore.load(connectionID: saved.id) }
             if sectionOrder.isEmpty { sectionOrder = sectionOrderStore.load(server: server, connectionID: saved.id) }
@@ -596,6 +604,12 @@ import UIKit
             guard let rows = roster["profiles"].list else { throw BotFailure.unsupported }
             var ids = Set<String>()
             profiles = rows.compactMap(BotProfile.init).filter { ids.insert($0.id).inserted }
+            // Ростер записывается тем же снимком, что и комнаты: следующий
+            // запуск покажет ботов сразу, не дожидаясь сокета.
+            if let connectionID = connection?.id {
+                BotInboxCache.save(rooms: [], capabilities: .null, server: server,
+                                   connectionID: connectionID, profiles: rows)
+            }
             if let connection {
                 let scope = BotHistoryCache.Scope(server: server, connectionID: connection.id)
                 historyCache.recent.remove {

@@ -463,13 +463,11 @@ struct MessageComposerView: View {
 
                 composerSurface
                     .padding(.horizontal, 8)
-                    // HERMEX-FORK: слагаемое «поверхность» в телеметрию.
-                    .background(GeometryReader { proxy in
-                        Color.clear
-                            .onAppear { logComposerPart("surface", proxy.size.height) }
-                            .onAppear { HermexLogger.shared.setSurface("sessions") }
-                            .onChange(of: proxy.size.height) { _, h in logComposerPart("surface", h) }
-                    })
+                    // 4.5.5: поверхность называется честно. Здесь стояло "sessions",
+                    // поэтому кадры чата попадали в телеметрию как список сессий,
+                    // и fps чата нельзя было измерить в принципе. Мерка геометрии
+                    // убрана: она давала ~400 строк в сутки и топила настоящие сбои.
+                    .onAppear { HermexLogger.shared.setSurface("chat") }
             }
             // Focus flips arrive from UIKit outside any withAnimation, so the
             // morph and the row's insertion take their animation from here.
@@ -692,14 +690,6 @@ struct MessageComposerView: View {
     /// сдвинули итоговую высоту, потому что правилось слагаемое, а измерялась
     /// сумма (GeometryReader ниже меряет весь MessageComposerView). Эти строки
     /// дают разложение по частям с самого устройства.
-    private func logComposerPart(_ part: String, _ height: CGFloat) {
-        HermexLogger.shared.log(
-            type: "event",
-            screen: "ComposerParts",
-            message: "\(part)=\(Int(height))"
-        )
-    }
-
     /// The glass surface: one text view in both states so focus and the draft
     /// survive the morph. Pill: text, thumbnails, mic, Stop/Send in a row.
     /// Card: strip above the editor, controls move to `toolbarRow` below.
@@ -719,12 +709,6 @@ struct MessageComposerView: View {
                     onPreview: onPreviewAttachment
                 )
                 .transition(.opacity)
-                // HERMEX-FORK: мерка полосы вложений — подозреваемый на 108pt.
-                .background(GeometryReader { proxy in
-                    Color.clear
-                        .onAppear { logComposerPart("strip", proxy.size.height) }
-                        .onChange(of: proxy.size.height) { _, h in logComposerPart("strip", h) }
-                })
             }
 
             HStack(alignment: .center, spacing: 4) {
@@ -760,13 +744,7 @@ struct MessageComposerView: View {
                     onTapQuote: presentQuote,
                     onRemoveQuote: removeQuote
                 )
-                // HERMEX-FORK: мерка самого поля ввода внутри поверхности — отделяет
-                // «поле раздуто» от «рядом с полем что-то ещё занимает место».
-                .background(GeometryReader { proxy in
-                    Color.clear
-                        .onAppear { logComposerPart("fieldView", proxy.size.height) }
-                        .onChange(of: proxy.size.height) { _, h in logComposerPart("fieldView", h) }
-                })
+
 
                 if !isExpanded {
                     ComposerAttachmentPillPreview(
@@ -834,11 +812,7 @@ struct MessageComposerView: View {
 
                 actionButton
             }
-            .background(GeometryReader { proxy in
-                Color.clear
-                    .onAppear { logComposerPart("toolbarFixed", proxy.size.width) }
-                    .onChange(of: proxy.size.width) { _, w in logComposerPart("toolbarFixed", w) }
-            })
+
         }
     }
 

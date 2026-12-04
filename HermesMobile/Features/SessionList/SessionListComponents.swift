@@ -90,7 +90,9 @@ struct SidebarSectionVisibility: Equatable {
     /// Show every row, primarily for previews and tests.
     static let showAll = SidebarSectionVisibility(
         tasks: true,
-        kanban: true,
+        // 4.5.11: Kanban есть в нижнем доке — строка в верхнем меню дублировала
+        // навигацию. По умолчанию выключена; включить можно в настройках разделов.
+        kanban: false,
         skills: true,
         memory: true,
         insights: true,
@@ -116,6 +118,12 @@ struct SessionSidebarUtilityRows: View {
     @AppStorage(NavigationPreferences.sidebarOrderKey) private var sidebarOrderRaw = ""
     @AppStorage(NavigationPreferences.customRowsKey) private var customRowsRaw = ""
     @AppStorage(NavigationPreferences.titlesKey) private var titlesRaw = ""
+    /// Панель несёт те же пункты системным блоком. Пока она включена, строки
+    /// главной не рисуются: иначе Tasks, Skills, Memory существуют дважды и
+    /// экран становится длиннее, хотя цель панели — его укоротить.
+    @AppStorage(SectionVisibilitySettings.launcherKey) private var launcherEnabled = true
+
+    private var launcherShowsSystemBlock: Bool { launcherEnabled }
     @Environment(\.openURL) private var openURL
     let viewModel: SessionListViewModel
     let topPadding: CGFloat
@@ -138,22 +146,27 @@ struct SessionSidebarUtilityRows: View {
     // driven by a value-based .animation on the List in SessionListView, which
     // works even though the disclosure booleans are @AppStorage-backed.
     var body: some View {
-        if sectionVisibility.showsAnyUtilityLink || !NavigationPreferences.customRows(from: customRowsRaw).isEmpty {
-            utilityLinks
-                .padding(.top, topPadding)
-                .sessionsScreenListRow()
-        }
-
+        // Active Profile leads the section (owner's UX ТЗ v0.2): it is the context the
+        // rows below are read in, so it comes before Main Page, as the first thing on
+        // the Sessions screen. Main Page rows follow, then Projects.
         // In single-profile mode the server rejects switching, so the whole
         // "Active Profile" disclosure would only no-op or error — hide it (#24).
         if showsActiveProfile {
             activeProfileHeader
-                .padding(.top, activeProfileTopPadding)
+                .padding(.top, topPadding)
                 .sessionsScreenListRow()
 
             if profilesAreExpanded {
                 activeProfileOptionRows
             }
+        }
+
+        // Панель уже несёт эти строки системным блоком, поэтому при включённой
+        // панели список их не повторяет — иначе главная просто удлиняется.
+        if hasUtilityRows, !launcherShowsSystemBlock {
+            utilityLinks
+                .padding(.top, utilityLinksTopPadding)
+                .sessionsScreenListRow()
         }
 
         if sectionVisibility.projects {
@@ -171,14 +184,21 @@ struct SessionSidebarUtilityRows: View {
         sectionVisibility.activeProfile && !viewModel.isSingleProfileMode
     }
 
-    // Whichever row lands first carries the section's top padding, since #189 can
-    // hide the rows above it; the rest keep the tight inter-row spacing.
-    private var activeProfileTopPadding: CGFloat {
-        sectionVisibility.showsAnyUtilityLink ? Self.rowSpacing : topPadding
+    /// Whichever row lands first carries the section's top padding, since #189 can
+    /// hide the rows above it; the rest keep the tight inter-row spacing.
+    /// Main Page rows follow Active Profile now, so their spacing depends on whether
+    /// the profile header is actually there.
+    private var hasUtilityRows: Bool {
+        sectionVisibility.showsAnyUtilityLink
+            || !NavigationPreferences.customRows(from: customRowsRaw).isEmpty
+    }
+
+    private var utilityLinksTopPadding: CGFloat {
+        showsActiveProfile ? Self.rowSpacing : topPadding
     }
 
     private var projectsTopPadding: CGFloat {
-        sectionVisibility.showsAnyUtilityLink || showsActiveProfile ? Self.rowSpacing : topPadding
+        hasUtilityRows || showsActiveProfile ? Self.rowSpacing : topPadding
     }
 
     private func disclosureSubrow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
@@ -470,10 +490,10 @@ struct SessionListRowsSection: View {
 
         if viewModel.isLoading && viewModel.sessions.isEmpty {
             sessionLoadingSkeletonRows
-        } else if let errorMessage = viewModel.errorMessage, viewModel.sessions.isEmpty {
-            sessionsErrorRow(message: errorMessage)
-                .sessionsScreenListRow()
         } else if sessions.isEmpty && !suppressEmptyState {
+            // 4.5.6: сбой загрузки не показывается отдельной строкой с «Retry».
+            // Показывать нечего — значит это обычное пустое состояние, а причину
+            // приложение уже повторяет в фоне и записывает в телеметрию.
             SessionListStatusRow(
                 title: emptyTitle,
                 description: emptyDescription,
@@ -1683,25 +1703,3 @@ struct SessionRowSkeletonConfiguration: Identifiable {
     ]
 }
 
-struct OfflineCacheBanner: View {
-    var isViewingCachedData: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "wifi.slash")
-                .imageScale(.small)
-                .accessibilityHidden(true)
-
-            Text(isViewingCachedData ? "Offline - viewing cached version" : "Offline - reconnecting")
-                .font(.subheadline)
-                .fontWeight(.semibold)
-
-            Spacer()
-        }
-        .foregroundStyle(.orange)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 10)
-        .background(Color.orange.opacity(0.12))
-        .accessibilityElement(children: .combine)
-    }
-}

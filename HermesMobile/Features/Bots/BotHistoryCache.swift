@@ -472,6 +472,9 @@ struct BotInboxCache: Sendable {
         let rooms: [BotJSON]
         let capabilities: BotJSON
         let savedAt: Date
+        /// Сырые строки `profiles.list`. Необязательное поле: снимки, записанные
+        /// до 4.5.5, декодируются как есть, и экран просто идёт живым путём.
+        var profiles: [BotJSON]? = nil
     }
 
     enum StoreError: Error { case noDirectory }
@@ -485,11 +488,18 @@ struct BotInboxCache: Sendable {
     }
 
     static func save(rooms: [BotJSON], capabilities: BotJSON,
-                     server: URL, connectionID: UUID) {
+                     server: URL, connectionID: UUID, profiles: [BotJSON]? = nil) {
         guard let url = fileURL(server: server, connectionID: connectionID) else { return }
-        // A room list that failed to load must not overwrite a good snapshot with nothing.
-        guard !rooms.isEmpty else { return }
-        let snapshot = Snapshot(rooms: rooms, capabilities: capabilities, savedAt: Date())
+        // Комнаты и ростер пишутся разными вызовами, и каждый не должен затирать
+        // чужую половину снимка: отсутствующая часть берётся из предыдущего файла.
+        let previous = load(server: server, connectionID: connectionID)
+        let mergedRooms = rooms.isEmpty ? (previous?.rooms ?? []) : rooms
+        let mergedProfiles = profiles ?? previous?.profiles
+        // Снимок без содержимого не пишем: он затёр бы хороший.
+        guard !mergedRooms.isEmpty || !(mergedProfiles ?? []).isEmpty else { return }
+        let snapshot = Snapshot(rooms: mergedRooms,
+                                capabilities: rooms.isEmpty ? (previous?.capabilities ?? .null) : capabilities,
+                                savedAt: Date(), profiles: mergedProfiles)
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
