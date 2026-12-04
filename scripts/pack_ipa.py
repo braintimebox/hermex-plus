@@ -55,12 +55,33 @@ CRITICAL_KEYS = (
 )
 
 
-def sync_extension_versions(app_dir, app_plist):
-    """Выравнивает версию расширений по приложению.
+EXTENSION_KEYS_FROM_APP = (
+    "CFBundleSupportedPlatforms",
+    "UIDeviceFamily",
+    "UIRequiredDeviceCapabilities",
+    "MinimumOSVersion",
+    "DTCompiler",
+    "DTPlatformBuild",
+    "DTPlatformName",
+    "DTPlatformVersion",
+    "DTSDKBuild",
+    "DTSDKName",
+    "DTXcode",
+    "DTXcodeBuild",
+    "BuildMachineOSBuild",
+)
 
-    xtool пишет в .appex собственные 1.0.0 / 1. Приложение с 4.5.19 и расширение
-    с 1.0.0 в одном бандле расходятся, и установка ведёт себя непредсказуемо.
-    Один проход по PlugIns закрывает это без правки xtool.
+
+def sync_extension_versions(app_dir, app_plist):
+    """Приводит расширения к тому виду, который iOS готов принять.
+
+    xtool генерирует из нашего minimal-плаща только идентификаторы и версии:
+    в .appex остаётся 11 ключей против 24 у расширения, собранного Xcode.
+    Без CFBundleSupportedPlatforms, UIDeviceFamily и UIRequiredDeviceCapabilities
+    установка такого IPA откатывается молча — приложение остаётся прежним.
+
+    Версии и платформенные ключи берутся из plist приложения, а не пишутся в
+    исходник: иначе они разойдутся с SDK при первом же обновлении.
     """
     plugins = os.path.join(app_dir, "PlugIns")
     if not os.path.isdir(plugins):
@@ -76,6 +97,9 @@ def sync_extension_versions(app_dir, app_plist):
             ext = plistlib.load(handle)
         ext["CFBundleShortVersionString"] = app_plist["CFBundleShortVersionString"]
         ext["CFBundleVersion"] = app_plist["CFBundleVersion"]
+        for key in EXTENSION_KEYS_FROM_APP:
+            if key in app_plist:
+                ext[key] = app_plist[key]
         with open(path, "wb") as handle:
             plistlib.dump(ext, handle, fmt=plistlib.FMT_BINARY)
         synced += 1
