@@ -1,0 +1,13 @@
+# xtool project description for the Linux build path.
+#
+# Values mirror Config/Identity.xcconfig and Config/Version.xcconfig. They are
+# duplicated here because xtool reads YAML, not xcconfig — a drift check lives in
+# scripts/check-xtool-identity.py so the two cannot silently disagree.
+version: 1
+bundleID: com.braintimebox.hermexplus
+# Приложение и его расширение. Без этих двух полей xtool собирает только
+# main-app, и расширения в IPA не попадают вообще (0 .appex).
+product: HermesPlus
+extensions:
+  - product: HermesWidgets
+    infoPath: HermesLauncherWidget/Info.plist
