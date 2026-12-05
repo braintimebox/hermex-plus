@@ -289,17 +289,29 @@ extension Notification.Name {
     static let hermesOpenLauncherTarget = Notification.Name("hermes.openLauncherTarget")
 }
 
-/// Тап по плитке может прийти раньше, чем список сессий подпишется на уведомление
-/// (холодный старт: ссылка обрабатывается на первом рендере, `onReceive` — позже).
-/// `NotificationCenter` не буферизует, поэтому цель сначала кладётся сюда, а
-/// уведомление только будит того, кто уже на экране. Владелец забирает её один раз.
+/// Ссылка из виджета приходит раньше, чем экран, владеющий навигацией, успевает
+/// подписаться на уведомление: приложение запускается или выходит из фона, ссылка
+/// обрабатывается на первом рендере, `onReceive` появляется позже. `NotificationCenter`
+/// не буферизует — запрос терялся, и приложение открывалось там, где стояло.
+/// Здесь запрос ждёт владельца и забирается ровно один раз.
 @MainActor
-final class LauncherTargetInbox {
-    static let shared = LauncherTargetInbox()
-    private(set) var pending: HermesDeepLink.LauncherOpenTarget?
+final class DeepLinkInbox {
+    static let shared = DeepLinkInbox()
 
-    func put(_ target: HermesDeepLink.LauncherOpenTarget) {
-        pending = target
+    private(set) var pendingSection: String?
+    private(set) var pendingTarget: HermesDeepLink.LauncherOpenTarget?
+
+    func putSection(_ name: String) {
+        pendingSection = name
+        NotificationCenter.default.post(
+            name: .hermesOpenSection,
+            object: nil,
+            userInfo: ["tab": name]
+        )
+    }
+
+    func putTarget(_ target: HermesDeepLink.LauncherOpenTarget) {
+        pendingTarget = target
         NotificationCenter.default.post(
             name: .hermesOpenLauncherTarget,
             object: nil,
@@ -307,9 +319,14 @@ final class LauncherTargetInbox {
         )
     }
 
-    /// Забрать цель; второй раз она не откроется.
-    func take() -> HermesDeepLink.LauncherOpenTarget? {
-        defer { pending = nil }
-        return pending
+    /// Раздел забирается один раз; повторное появление экрана его не переигрывает.
+    func takeSection() -> String? {
+        defer { pendingSection = nil }
+        return pendingSection
+    }
+
+    func takeTarget() -> HermesDeepLink.LauncherOpenTarget? {
+        defer { pendingTarget = nil }
+        return pendingTarget
     }
 }

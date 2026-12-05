@@ -787,9 +787,22 @@ struct SessionListView: View {
     /// Цель, которую ещё нельзя открыть: сессии не загрузились. Ждёт загрузки.
     @State private var pendingLauncherChatID: String?
 
+    /// Раздел из ссылки виджета — тоже через буфер: иначе холодный старт его теряет.
+    private func consumePendingSection() {
+        guard let name = DeepLinkInbox.shared.takeSection(),
+              let tab = AppTab(rawValue: name)
+        else { return }
+        HermexLogger.shared.log(
+            type: "deeplink",
+            screen: "launcher",
+            message: "section-consumed \(name)"
+        )
+        navigationState.select(tab: tab)
+    }
+
     /// Забрать цель из буфера ровно один раз (уведомление либо появление).
     private func consumePendingLauncherTarget() {
-        guard let target = LauncherTargetInbox.shared.take(),
+        guard let target = DeepLinkInbox.shared.takeTarget(),
               let kind = LauncherObjectKind(rawValue: target.kind)
         else { return }
         HermexLogger.shared.log(
@@ -971,17 +984,18 @@ struct SessionListView: View {
                 .accessibilityHidden(true)
         }
         .listStyle(.plain)
-        .onReceive(NotificationCenter.default.publisher(for: .hermesOpenSection)) { note in
-            guard let raw = note.userInfo?["tab"] as? String,
-                  let tab = AppTab(rawValue: raw) else { return }
-            navigationState.select(tab: tab)
+        .onReceive(NotificationCenter.default.publisher(for: .hermesOpenSection)) { _ in
+            consumePendingSection()
         }
         // Тап по плитке виджета: открыть именно этот объект.
         .onReceive(NotificationCenter.default.publisher(for: .hermesOpenLauncherTarget)) { _ in
             consumePendingLauncherTarget()
         }
         // Холодный старт: уведомление могло уйти до подписки — забираем остаток.
-        .onAppear { consumePendingLauncherTarget() }
+        .onAppear {
+            consumePendingSection()
+            consumePendingLauncherTarget()
+        }
         .onChange(of: viewModel.sessions.count) { _, _ in
             guard let pendingID = pendingLauncherChatID else { return }
             guard viewModel.sessions.contains(where: { $0.sessionId == pendingID }) else { return }

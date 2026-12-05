@@ -123,7 +123,7 @@ struct ContentView: View {
         // плитки вели в список, то есть виджет экономил ноль действий.
         if let target = HermesDeepLink.launcherOpenTarget(from: url) {
             // Через буфер: при холодном старте уведомление пришло бы в пустоту.
-            LauncherTargetInbox.shared.put(target)
+            DeepLinkInbox.shared.putTarget(target)
             HermexLogger.shared.log(
                 type: "deeplink",
                 screen: "widget",
@@ -134,11 +134,8 @@ struct ContentView: View {
         }
 
         if let section = HermesDeepLink.sectionName(from: url) {
-            NotificationCenter.default.post(
-                name: .hermesOpenSection,
-                object: nil,
-                userInfo: ["tab": section]
-            )
+            // Через буфер: при холодном старте уведомление уходит в пустоту.
+            DeepLinkInbox.shared.putSection(section)
             return
         }
 
