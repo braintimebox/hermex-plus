@@ -1,3 +1,17 @@
+## 4.5.22 — Home Screen Widget в существующем расширении
+
+- **Виджет на Home Screen без нового расширения.** Виджет ботов из upstream живёт в
+  том же `HermesLiveActivityWidget`, который уже встроен в приложение и уже собирается
+  Xcode-путём. Отдельный SwiftPM-таргет `HermesWidgets` остаётся выключенным: его
+  `.appex` линковался stub-сборкой и падал на старте (`EXC_BREAKPOINT`).
+- **Один `@main`.** `BotWidget()` зарегистрирован в существующем `WidgetBundle` рядом
+  с Live Activity и лаунчером, второй точки входа нет.
+- **App Group у расширения.** `HermesLiveActivityWidget.entitlements` добавляет
+  `$(APP_GROUP_IDENTIFIER)`; `Info.plist` публикует `HermesAppGroupIdentifier`.
+- **Публикация снапшота.** `BotWidgetPublisher` в приложении пишет снапшот в App Group;
+  без него виджет показывает «недоступно», но не падает.
+- **Версия и сборка.** 4.5.22 / 202612051200.
+
 ## 4.5.19 — панель укорачивает главную, лимит 8, виджет из Linux-сборки
 
 - **Системный блок панели.** Сверху — 4 × 2 ячеек: Tasks, Kanban, Skills, Plugins,
