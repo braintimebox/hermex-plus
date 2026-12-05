@@ -570,29 +570,48 @@ private enum LauncherWidgetLink {
     }
 }
 
-/// Один ряд из четырёх ячеек. Пустая ячейка не рисует ничего: владелец просил
-/// чистый лист, а серая заглушка читается как «сломанная плитка».
+/// Плитка виджета — та же геометрия, что у первого launcher'а в приложении:
+/// иконка 22 pt, подпись в две строки, высота 86, радиус 14. Пустая ячейка —
+/// прозрачная: на рабочем столе «+» добавить нельзя, поэтому дырка не рисуется.
+private struct LauncherWidgetTileView: View {
+    let slot: LauncherSnapshot.Slot
+
+    var body: some View {
+        Link(destination: LauncherWidgetLink.url(for: slot.section) ?? URL(string: "about:blank")!) {
+            VStack(spacing: 6) {
+                Image(systemName: slot.systemImage)
+                    .font(.system(size: 22, weight: .medium))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 28)
+
+                Text(slot.title)
+                    .font(.caption2)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity)
+            .frame(height: 86)
+            .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+            )
+        }
+    }
+}
+
 private struct LauncherWidgetRow: View {
     let slots: [LauncherSnapshot.Slot?]
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             ForEach(0..<LauncherSnapshot.columns, id: \.self) { index in
                 if index < slots.count, let slot = slots[index] {
-                    Link(destination: LauncherWidgetLink.url(for: slot.section) ?? URL(string: "about:blank")!) {
-                        VStack(spacing: 5) {
-                            Image(systemName: slot.systemImage)
-                                .font(.system(size: 20, weight: .medium))
-                                .frame(maxWidth: .infinity)
-                            Text(slot.title)
-                                .font(.caption2)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
+                    LauncherWidgetTileView(slot: slot)
                 } else {
                     Color.clear
                 }

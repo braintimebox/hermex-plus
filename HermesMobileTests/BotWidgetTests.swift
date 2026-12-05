@@ -1,89 +1,45 @@
 import XCTest
 @testable import HermesMobile
 
+/// Regression guards for the Home Screen widget and the launcher grid.
+///
+/// The upstream suite that shipped with the widget drove `PendingLinks` and a
+/// `ServerKind`-aware `ServerAccount` initialiser; neither exists in this fork,
+/// so those cases could never compile here. What is exercised instead is what
+/// this build actually contains: the deep link the widget taps, the snapshot it
+/// publishes, and the 4 × 3 grid the app writes for the widget to draw.
 @MainActor final class BotWidgetTests: XCTestCase {
     private let hermes = URL(string: "https://hermes.example")!
     private let studio = URL(string: "https://studio.example")!
-    private let webui = URL(string: "https://webui.example")!
 
-    private func account(_ server: URL, _ kind: ServerKind) -> ServerAccount {
-        ServerAccount(id: server.absoluteString, urlString: server.absoluteString, displayName: "", initials: "",
-                      headerLogoColorHex: HeaderLogoColor.defaultHex, createdAt: Date(timeIntervalSince1970: 0),
-                      updatedAt: Date(timeIntervalSince1970: 0), kind: kind)
+    // MARK: - Deep link
+
+    func testWidgetTapRoundTripsThroughItsOwnHost() throws {
+        let key = BotHistoryCache.Scope.key(hermes)
+        let destination = BotWidgetDestination(serverKey: key, profile: "work")
+        let url = try XCTUnwrap(destination.url)
+
+        XCTAssertEqual(url.host, BotWidgetDestination.host)
+        XCTAssertNil(HermesDeepLink.botDestination(from: url), "Never read as a plain bot link")
+
+        let decoded = try XCTUnwrap(BotWidgetDestination(url: url))
+        XCTAssertEqual(decoded.serverKey, key)
+        XCTAssertEqual(decoded.profile, "work")
     }
 
-    private func tap(_ server: URL, _ profile: String = "work") throws -> BotWidgetDestination {
-        let url = try XCTUnwrap(BotWidgetDestination(serverKey: BotHistoryCache.Scope.key(server), profile: profile).url)
-        XCTAssertNil(HermesDeepLink.botDestination(from: url), "Never read as a bot link")
-        return try XCTUnwrap(BotWidgetDestination(url: url))
+    func testAForeignURLIsNotAWidgetDestination() {
+        XCTAssertNil(BotWidgetDestination(url: URL(string: "https://example.com/bot-widget")!))
+        XCTAssertNil(BotWidgetDestination(url: URL(string: "hermes-agent://bot?profile=work")!))
     }
 
-    func testATapOpensTheBotOnItsServerAndSwitchesToIt() throws {
-        let connection = UUID()
-        let servers = [account(hermes, .hermes), account(studio, .hermes)]
-        let ids: @MainActor (URL) -> UUID? = { $0 == self.hermes ? connection : UUID() }
-        let expected = BotDestination(server: hermes, connectionID: connection, profile: "work")
-
-        var links = PendingLinks()
-        XCTAssertNil(links.open(try tap(hermes), state: .loggedIn(server: hermes), servers: servers,
-                                isBotModeEnabled: false, botConnectionID: ids))
-        XCTAssertEqual(links.bot, expected)
-
-        links = PendingLinks()
-        XCTAssertEqual(links.open(try tap(hermes), state: .loggedIn(server: studio), servers: servers,
-                                  isBotModeEnabled: false, botConnectionID: ids), servers[0])
-        XCTAssertEqual(links.bot, expected)
-    }
-
-    func testAnUnknownServerOrAWebuiServerWithBotModeOffOpensNothing() throws {
-        let servers = [account(hermes, .hermes), account(webui, .webui)]
-        var links = PendingLinks()
-        XCTAssertNil(links.open(try tap(studio), state: .loggedIn(server: hermes), servers: servers,
-                                isBotModeEnabled: true, botConnectionID: { _ in UUID() }))
-        XCTAssertNil(links.bot)
-        XCTAssertNil(links.botWidget)
-
-        XCTAssertNil(links.open(try tap(webui), state: .loggedIn(server: hermes), servers: servers,
-                                isBotModeEnabled: false, botConnectionID: { _ in UUID() }))
-        XCTAssertNil(links.bot)
-        XCTAssertNil(links.botWidget)
-    }
-
-    func testASignedOutServerHoldsTheTapUntilSignInSavesANewConnection() throws {
-        let servers = [account(hermes, .hermes), account(studio, .hermes)]
-        var saved: UUID?
-        let ids: @MainActor (URL) -> UUID? = { $0 == self.hermes ? saved : UUID() }
-
-        var links = PendingLinks()
-        XCTAssertEqual(links.open(try tap(hermes), state: .loggedIn(server: studio), servers: servers,
-                                  isBotModeEnabled: false, botConnectionID: ids), servers[0], "Shows its sign-in form")
-        XCTAssertNil(links.reroute(state: .loggedOut(server: hermes), servers: servers, isBotModeEnabled: false,
-                                   botConnectionID: ids))
-        XCTAssertNotNil(links.botWidget)
-        XCTAssertNil(links.bot)
-
-        let signedIn = UUID()
-        saved = signedIn
-        XCTAssertNil(links.reroute(state: .loggedIn(server: hermes), servers: servers, isBotModeEnabled: false,
-                                   botConnectionID: ids))
-        XCTAssertEqual(links.bot, BotDestination(server: hermes, connectionID: signedIn, profile: "work"))
-        XCTAssertNil(links.botWidget)
-
-        saved = nil
-        links = PendingLinks()
-        XCTAssertNil(links.open(try tap(hermes), state: .loggedOut(server: hermes), servers: servers,
-                                isBotModeEnabled: false, botConnectionID: ids))
-        XCTAssertNil(links.reroute(state: .loggedIn(server: studio), servers: servers, isBotModeEnabled: false,
-                                   botConnectionID: ids))
-        XCTAssertNil(links.botWidget, "Switching away drops the held tap, so a later sign-in can't open it")
-    }
+    // MARK: - Snapshot publishing
 
     func testAReplacedPhotoIsRenderedAgainAtTheSameLookRevision() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = BotWidgetSnapshotFile(directory: directory)
         let key = BotHistoryCache.Scope.key(hermes)
-        let publisher = BotWidgetPublisher(file: file, serverTitle: { _ in "" }, reloadWidget: {},
+        let publisher = BotWidgetPublisher(file: file, serverTitle: { _ in "" }, reloadWidget: { },
                                            configuredBots: { [BotWidgetDestination(serverKey: key, profile: "work")] })
         let work = try XCTUnwrap(BotProfile(.object(["name": .string("work"), "ui_meta_revisions": .object(["hermes-bots": .number(3)])])))
         let connection = UUID()
@@ -102,7 +58,7 @@ import XCTest
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = BotWidgetSnapshotFile(directory: directory)
-        let publisher = BotWidgetPublisher(file: file, serverTitle: { $0.host ?? "" }, reloadWidget: {},
+        let publisher = BotWidgetPublisher(file: file, serverTitle: { $0.host ?? "" }, reloadWidget: { },
                                            configuredBots: { [] })
         let work = try XCTUnwrap(BotProfile(.object(["name": .string("work")])))
         publisher.publish([work], server: hermes, connectionID: UUID())
@@ -114,5 +70,36 @@ import XCTest
         publisher.remove(server: hermes)
         XCTAssertNil(file.read().bot(serverKey: BotHistoryCache.Scope.key(hermes), profile: "work"))
         XCTAssertNotNil(file.read().bot(serverKey: BotHistoryCache.Scope.key(studio), profile: "work"))
+    }
+
+    // MARK: - Launcher grid (4 × 3)
+
+    func testLauncherSnapshotAlwaysHasTwelveSlots() {
+        XCTAssertEqual(LauncherSnapshot.slotCount, 12)
+
+        let short = LauncherSnapshot(slots: [
+            .init(id: "chat:1", title: "One", systemImage: "bubble.left", section: "chats"),
+        ])
+        XCTAssertEqual(short.slots.count, 12)
+        XCTAssertNotNil(short.slots[0])
+        XCTAssertNil(short.slots[1], "An unfilled cell stays empty — it is not padded with tiles")
+
+        let long = LauncherSnapshot(slots: Array(repeating: nil, count: 40))
+        XCTAssertEqual(long.slots.count, 12, "A longer file cannot overflow the grid")
+    }
+
+    func testEmptyLauncherIsACleanSheet() {
+        let empty = LauncherSnapshot()
+        XCTAssertEqual(empty.slots.count, 12)
+        XCTAssertTrue(empty.slots.allSatisfy { $0 == nil }, "No invented tiles, no placeholders")
+    }
+
+    func testLauncherSnapshotRoundTrips() throws {
+        let snapshot = LauncherSnapshot(slots: [
+            .init(id: "bot:alpha", title: "Alpha", systemImage: "cpu", section: "bots"),
+        ])
+        let data = try JSONEncoder().encode(snapshot)
+        let decoded = try JSONDecoder().decode(LauncherSnapshot.self, from: data)
+        XCTAssertEqual(decoded, snapshot)
     }
 }
