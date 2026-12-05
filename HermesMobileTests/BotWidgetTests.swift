@@ -94,6 +94,16 @@ import XCTest
         XCTAssertTrue(empty.slots.allSatisfy { $0 == nil }, "No invented tiles, no placeholders")
     }
 
+    func testDecodingAShortFileStillYieldsTwelveSlots() throws {
+        // Регрессия: синтезированный декодер обходил `init(slots:)` и файл с одной
+        // ячейкой давал сетку из одной плитки вместо двенадцати.
+        let json = #"{"slots":[{"id":"chat:1","title":"One","systemImage":"bubble.left","section":"chats"}]}"#
+        let decoded = try JSONDecoder().decode(LauncherSnapshot.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.slots.count, 12, "A short file must not shrink the grid")
+        XCTAssertNotNil(decoded.slots[0])
+        XCTAssertNil(decoded.slots[1])
+    }
+
     func testLauncherSnapshotRoundTrips() throws {
         let snapshot = LauncherSnapshot(slots: [
             .init(id: "bot:alpha", title: "Alpha", systemImage: "cpu", section: "bots"),

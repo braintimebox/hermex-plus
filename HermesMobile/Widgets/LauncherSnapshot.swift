@@ -45,6 +45,18 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
         self.slots = Self.normalized(slots)
     }
 
+    /// Декодирование тоже нормализует. Синтезированный декодер пишет `slots` мимо
+    /// `init(slots:)`, поэтому файл с одной ячейкой иначе давал бы массив из одной
+    /// ячейки — и `ForEach(0..<rows)` рисовал бы не то число плиток, чем в файле.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        slots = Self.normalized(try container.decode([Slot?].self, forKey: .slots))
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case slots
+    }
+
     /// Exactly `slotCount` entries, in slot order — a short file cannot shift the
     /// grid and a long one cannot overflow it.
     static func normalized(_ slots: [Slot?]) -> [Slot?] {
