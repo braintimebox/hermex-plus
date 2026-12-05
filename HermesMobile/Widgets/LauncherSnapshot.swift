@@ -55,6 +55,7 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
     // MARK: - App Group storage
 
     static func fileURL(in bundle: Bundle = .main) -> URL? {
+        #if canImport(Darwin)
         guard let group = bundle.object(forInfoDictionaryKey: "HermesAppGroupIdentifier") as? String,
               !group.isEmpty,
               let container = FileManager.default.containerURL(
@@ -62,6 +63,12 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
               )
         else { return nil }
         return container.appendingPathComponent(fileName, isDirectory: false)
+        #else
+        // App Group containers exist only on Apple platforms. Off-Darwin the model
+        // still compiles and behaves (normalisation, coding) — it simply has nowhere
+        // to store the file, which is exactly what the unit tests need.
+        return nil
+        #endif
     }
 
     /// Missing or corrupt file reads as an empty grid: the panel then shows an
