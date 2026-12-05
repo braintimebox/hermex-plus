@@ -106,18 +106,19 @@ struct ContentView: View {
     }
 
     private func handleOpenURL(_ url: URL) {
+        // Первое, что происходит с любой входящей ссылкой. Без этой строки нельзя
+        // отличить «ссылка не дошла» от «дошла, но не разобрана» — ровно на этом
+        // мы дважды гадали.
+        HermexLogger.shared.log(
+            type: "deeplink",
+            screen: "inbox",
+            message: "url-in",
+            extras: ["url": url.absoluteString]
+        )
+
         // Ссылка из виджета-лаунчера: переключить раздел, а не открыть объект.
         // Проверяется первой, потому что виджет обязан уметь только это — без
         // токена, без сети и без App Group.
-        if let section = HermesDeepLink.sectionName(from: url) {
-            NotificationCenter.default.post(
-                name: .hermesOpenSection,
-                object: nil,
-                userInfo: ["tab": section]
-            )
-            return
-        }
-
         // Плитка виджета: открыть конкретный объект, а не раздел. Раньше все
         // плитки вели в список, то есть виджет экономил ноль действий.
         if let target = HermesDeepLink.launcherOpenTarget(from: url) {
@@ -128,6 +129,15 @@ struct ContentView: View {
                 screen: "widget",
                 message: "launcher-open \(target.kind)",
                 extras: ["objectID": target.objectID]
+            )
+            return
+        }
+
+        if let section = HermesDeepLink.sectionName(from: url) {
+            NotificationCenter.default.post(
+                name: .hermesOpenSection,
+                object: nil,
+                userInfo: ["tab": section]
             )
             return
         }
