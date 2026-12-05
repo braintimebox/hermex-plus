@@ -1,9 +1,10 @@
 # Compile failure
 
-Run: https://github.com/inboxproc/hermes-plus/actions/runs/47511305935
-Commit: 8c1663b0a85dfab87e6a3d864e12593174a070bf
+Run: https://github.com/inboxproc/hermes-plus/actions/runs/47512413105
+Commit: cd279834bb508d015bb24d10fa48ffcf15fb78ac
 
 ```
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Widgets/BotWidgetSnapshot.swift:82:47: error: type 'HermesDeepLink' has no member 'serverQueryItem'
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Widgets/BotWidgetSnapshot.swift:96:72: error: type 'HermesDeepLink' has no member 'serverQueryItem'
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/HermesMobileApp.swift:100:13: error: cannot find 'MetricKitBridge' in scope
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/HermesMobileApp.swift:86:9: error: cannot find 'CrashDiag' in scope
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Networking/APIClient.swift:245:26: error: cannot find 'TraceChain' in scope
 ```
