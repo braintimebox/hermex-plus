@@ -573,6 +573,24 @@ private enum LauncherWidgetLink {
 /// Плитка виджета — та же геометрия, что у первого launcher'а в приложении:
 /// иконка 22 pt, подпись в две строки, высота 86, радиус 14. Пустая ячейка —
 /// прозрачная: на рабочем столе «+» добавить нельзя, поэтому дырка не рисуется.
+/// Незанятая ячейка — «+», как в первом launcher'е: лист должен читаться
+/// как сетка 12 ячеек, а не как вырезанная дырка.
+private struct LauncherWidgetEmptyTileView: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .strokeBorder(
+                Color.primary.opacity(0.14),
+                style: StrokeStyle(lineWidth: 1, dash: [4, 4])
+            )
+            .frame(height: 86)
+            .overlay(
+                Image(systemName: "plus")
+                    .font(.system(size: 16, weight: .light))
+                    .foregroundStyle(.tertiary)
+            )
+    }
+}
+
 private struct LauncherWidgetTileView: View {
     let slot: LauncherSnapshot.Slot
 
@@ -613,7 +631,7 @@ private struct LauncherWidgetRow: View {
                 if index < slots.count, let slot = slots[index] {
                     LauncherWidgetTileView(slot: slot)
                 } else {
-                    Color.clear
+                    LauncherWidgetEmptyTileView()
                 }
             }
         }
@@ -623,7 +641,7 @@ private struct LauncherWidgetRow: View {
 /// 2 × 2 — компактный виджет: четыре раздела квадратом.
 struct LauncherSmallWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LauncherSmallWidget", provider: LauncherTimelineProvider(rowCount: 2)) { _ in
+        StaticConfiguration(kind: "LauncherSmallWidget", provider: LauncherTimelineProvider(rowCount: 1)) { _ in
             LauncherSmallWidgetView()
         }
         .configurationDisplayName("Launcher 2 × 2")
@@ -636,7 +654,7 @@ struct LauncherSmallWidget: Widget {
 struct LauncherGridWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "LauncherGridWidget", provider: LauncherTimelineProvider(rowCount: 2)) { _ in
-            LauncherWidgetView(rowCount: 2)
+            LauncherWidgetView(rowCount: 1)
         }
         .configurationDisplayName("Launcher 4 × 2")
         .description("Eight shortcuts: sections and a new chat.")
@@ -699,7 +717,16 @@ private struct LauncherSmallWidgetView: View {
                         .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                 } else {
-                    Color.clear
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(
+                            Color.primary.opacity(0.14),
+                            style: StrokeStyle(lineWidth: 1, dash: [3, 3])
+                        )
+                        .overlay(
+                            Image(systemName: "plus")
+                                .font(.system(size: 13, weight: .light))
+                                .foregroundStyle(.tertiary)
+                        )
                 }
             }
         }
