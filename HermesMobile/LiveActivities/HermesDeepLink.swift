@@ -146,7 +146,7 @@ enum HermesDeepLink {
     static let launcherIDQueryItem = "id"
     /// Kinds a tile can point at — `LauncherObjectKind`'s raw values.
     static let launcherKinds = ["bot", "group", "chat"]
-    static let hermesOpenLauncherTarget = Notification.Name("hermes.openLauncherTarget")
+
 
     struct LauncherOpenTarget: Equatable, Sendable {
         let kind: String
