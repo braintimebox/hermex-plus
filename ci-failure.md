@@ -1,18 +1,23 @@
 # Compile failure
 
-Run: https://github.com/inboxproc/hermes-plus/actions/runs/47518497884
-Commit: afecc308e42eedce43166e98cfd912282a9c9d9a
+Run: https://github.com/inboxproc/hermes-plus/actions/runs/47519977382
+Commit: f4c5a6108ca76908c0f6d655afc5547ae096a987
 
 ```
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Diagnostics/MetricKitBridge.swift:120:52: error: no type named 'MetricReport' in module 'MetricKit'
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Diagnostics/MetricKitBridge.swift:193:51: error: no type named 'DiagnosticResult' in module 'MetricKit'
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Diagnostics/MetricKitBridge.swift:207:57: error: no type named 'DiagnosticResult' in module 'MetricKit'
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Diagnostics/MetricKitBridge.swift:210:59: error: cannot infer contextual base in reference to member 'milliseconds'
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Diagnostics/MetricKitBridge.swift:212:61: error: cannot infer contextual base in reference to member 'milliseconds'
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Diagnostics/MetricKitBridge.swift:214:59: error: cannot infer contextual base in reference to member 'milliseconds'
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Diagnostics/MetricKitBridge.swift:216:64: error: cannot infer contextual base in reference to member 'megabytes'
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Diagnostics/MetricKitBridge.swift:58:26: error: cannot find type 'MetricManager' in scope
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Diagnostics/MetricKitBridge.swift:67:23: error: cannot find 'MetricManager' in scope
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Diagnostics/MetricKitBridge.swift:86:56: error: no type named 'DiagnosticReport' in module 'MetricKit'
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Widgets/BotWidgetPublisher.swift:58:41: error: value of type 'BotProfile' has no member 'isPhoto'
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:11:112: error: missing argument for parameter 'customHeadersRef' in call
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:12:72: error: extra argument 'kind' in call
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:27:21: error: cannot find 'PendingLinks' in scope
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:28:58: error: cannot infer contextual base in reference to member 'loggedIn'
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:32:17: error: cannot find 'PendingLinks' in scope
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:33:60: error: cannot infer contextual base in reference to member 'loggedIn'
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:40:21: error: cannot find 'PendingLinks' in scope
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:41:58: error: cannot infer contextual base in reference to member 'loggedIn'
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:46:57: error: cannot infer contextual base in reference to member 'loggedIn'
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:57:21: error: cannot find 'PendingLinks' in scope
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:58:60: error: cannot infer contextual base in reference to member 'loggedIn'
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:60:44: error: cannot infer contextual base in reference to member 'loggedOut'
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:67:44: error: cannot infer contextual base in reference to member 'loggedIn'
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:73:17: error: cannot find 'PendingLinks' in scope
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:74:58: error: cannot infer contextual base in reference to member 'loggedOut'
+/Users/runner/work/hermes-plus/hermes-plus/HermesMobileTests/BotWidgetTests.swift:76:44: error: cannot infer contextual base in reference to member 'loggedIn'
 ```
