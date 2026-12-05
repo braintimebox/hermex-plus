@@ -69,6 +69,10 @@ enum HermesDeepLink {
     /// Query-item name carrying the profile's server name.
     static let profileQueryItem = "profile"
 
+    /// Query-item name carrying the server base URL (upstream parity: the Home
+    /// Screen widget and `sessionURL` both ride the server as `?server=`).
+    static let serverQueryItem = "server"
+
     /// `hermes-agent://new-chat-profile?profile=<name>` (scheme follows the active build).
     /// Returns nil for a blank profile name so callers can pass it straight through.
     static func newChatInProfileURL(profileName: String) -> URL? {
