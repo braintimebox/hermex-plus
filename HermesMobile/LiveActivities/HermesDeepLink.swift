@@ -290,28 +290,34 @@ extension Notification.Name {
 }
 
 /// Ссылка из виджета приходит раньше, чем экран, владеющий навигацией, успевает
-/// подписаться на уведомление: приложение запускается или выходит из фона, ссылка
-/// обрабатывается на первом рендере, `onReceive` появляется позже. `NotificationCenter`
-/// не буферизует — запрос терялся, и приложение открывалось там, где стояло.
-/// Здесь запрос ждёт владельца и забирается ровно один раз.
+/// подписаться на уведомление — и, что важнее, раньше, чем этот экран вообще
+/// существует в своей окончательной форме. `NotificationCenter` не буферизует,
+/// а буфер в памяти терялся вместе с заменённым экземпляром вида.
+/// Поэтому запрос лежит в `UserDefaults` до момента, когда навигация его реально
+/// применила: переживает и холодный старт, и пересоздание экрана.
 @MainActor
 final class DeepLinkInbox {
     static let shared = DeepLinkInbox()
 
-    private(set) var pendingSection: String?
-    private(set) var pendingTarget: HermesDeepLink.LauncherOpenTarget?
+    private let defaults: UserDefaults
+    private let sectionKey = "deeplink.pending.section"
+    private let targetKindKey = "deeplink.pending.kind"
+    private let targetIDKey = "deeplink.pending.id"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
 
     func putSection(_ name: String) {
-        pendingSection = name
+        defaults.set(name, forKey: sectionKey)
         NotificationCenter.default.post(
-            name: .hermesOpenSection,
-            object: nil,
-            userInfo: ["tab": name]
+            name: .hermesOpenSection, object: nil, userInfo: ["tab": name]
         )
     }
 
     func putTarget(_ target: HermesDeepLink.LauncherOpenTarget) {
-        pendingTarget = target
+        defaults.set(target.kind, forKey: targetKindKey)
+        defaults.set(target.objectID, forKey: targetIDKey)
         NotificationCenter.default.post(
             name: .hermesOpenLauncherTarget,
             object: nil,
@@ -319,14 +325,25 @@ final class DeepLinkInbox {
         )
     }
 
-    /// Раздел забирается один раз; повторное появление экрана его не переигрывает.
-    func takeSection() -> String? {
-        defer { pendingSection = nil }
-        return pendingSection
+    /// Читает запрос, не снимая его: снять можно только после того, как навигация
+    /// применила его в живом экране.
+    func peekSection() -> String? {
+        defaults.string(forKey: sectionKey)
     }
 
-    func takeTarget() -> HermesDeepLink.LauncherOpenTarget? {
-        defer { pendingTarget = nil }
-        return pendingTarget
+    func clearSection() {
+        defaults.removeObject(forKey: sectionKey)
+    }
+
+    func peekTarget() -> HermesDeepLink.LauncherOpenTarget? {
+        guard let kind = defaults.string(forKey: targetKindKey),
+              let id = defaults.string(forKey: targetIDKey)
+        else { return nil }
+        return HermesDeepLink.LauncherOpenTarget(kind: kind, objectID: id)
+    }
+
+    func clearTarget() {
+        defaults.removeObject(forKey: targetKindKey)
+        defaults.removeObject(forKey: targetIDKey)
     }
 }

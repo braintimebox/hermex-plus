@@ -787,22 +787,44 @@ struct SessionListView: View {
     /// Цель, которую ещё нельзя открыть: сессии не загрузились. Ждёт загрузки.
     @State private var pendingLauncherChatID: String?
 
-    /// Раздел из ссылки виджета — тоже через буфер: иначе холодный старт его теряет.
+    /// Раздел из ссылки виджета. Запрос снимается только после того, как навигация
+    /// его применила, — иначе холодный старт и пересоздание экрана его съедали.
     private func consumePendingSection() {
-        guard let name = DeepLinkInbox.shared.takeSection(),
+        guard let name = DeepLinkInbox.shared.peekSection(),
               let tab = AppTab(rawValue: name)
         else { return }
+        DeepLinkInbox.shared.clearSection()
         HermexLogger.shared.log(
             type: "deeplink",
             screen: "launcher",
-            message: "section-consumed \(name)"
+            message: "section-apply \(name) from=\(navigationState.selectedTab.rawValue)"
         )
         navigationState.select(tab: tab)
+        // `onChange` в теле мог ещё не быть установлен на момент холодного старта:
+        // применяем состояние экрана руками, а не надеемся на реакцию.
+        switch tab {
+        case .bots:
+            botsScope = .bots
+            showsBots = true
+        case .groups:
+            botsScope = .rooms
+            showsBots = true
+        case .chats:
+            showsBots = false
+            navigationState.clearDestination()
+        default:
+            showsBots = false
+        }
+        HermexLogger.shared.log(
+            type: "deeplink",
+            screen: "launcher",
+            message: "section-applied \(name) tab=\(navigationState.selectedTab.rawValue) bots=\(showsBots)"
+        )
     }
 
     /// Забрать цель из буфера ровно один раз (уведомление либо появление).
     private func consumePendingLauncherTarget() {
-        guard let target = DeepLinkInbox.shared.takeTarget(),
+        guard let target = DeepLinkInbox.shared.peekTarget(),
               let kind = LauncherObjectKind(rawValue: target.kind)
         else { return }
         HermexLogger.shared.log(
@@ -812,6 +834,9 @@ struct SessionListView: View {
             extras: ["objectID": target.objectID]
         )
         openLauncherTarget(kind: kind, objectID: target.objectID)
+        // Снимаем только здесь: если экземпляр вида был заменён, запрос дождётся
+        // живого экрана, а не исчезнет вместе с ним.
+        DeepLinkInbox.shared.clearTarget()
     }
 
     private func openLauncherTarget(kind: LauncherObjectKind, objectID: String) {
@@ -993,6 +1018,11 @@ struct SessionListView: View {
         }
         // Холодный старт: уведомление могло уйти до подписки — забираем остаток.
         .onAppear {
+            consumePendingSection()
+            consumePendingLauncherTarget()
+        }
+        .task {
+            // Холодный старт: экран мог быть пересоздан после первого onAppear.
             consumePendingSection()
             consumePendingLauncherTarget()
         }
