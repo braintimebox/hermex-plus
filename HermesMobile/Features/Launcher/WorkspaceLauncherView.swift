@@ -19,8 +19,8 @@ struct WorkspaceLauncherView: View {
     /// Presents the picker that adds an existing object.
     let onAdd: (Int) -> Void
 
-    @State private var renaming: LauncherItem?
-    @State private var renameText = ""
+    /// Плитка, открытая в листе настройки: имя, иконка, цвет.
+    @State private var customizing: LauncherItem?
     /// Число рядов внутри приложения. Виджет на домашнем экране не зависит от
     /// этой настройки: у него своя геометрия (4 × 3).
     @AppStorage(LauncherLayout.rowsKey) private var rows = LauncherLayout.defaultRows
@@ -35,8 +35,8 @@ struct WorkspaceLauncherView: View {
             systemBlock
             personalBlock
         }
-        .sheet(item: $renaming) { item in
-            renameSheet(item)
+        .sheet(item: $customizing) { item in
+            LauncherCustomizeSheet(item: item, store: store)
         }
     }
 
@@ -84,66 +84,59 @@ struct WorkspaceLauncherView: View {
 
     // MARK: - Cells
 
+    /// Плитка. В режиме правки она перестаёт быть кнопкой: обёртка-кнопка съедает
+    /// тапы, и тогда подпись нельзя отредактировать на месте — приходится уходить
+    /// в меню по долгому нажатию, что и было костылём.
     private func tile(_ item: LauncherItem) -> some View {
-        Button {
-            onOpen(item)
-        } label: {
-            VStack(spacing: 6) {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: item.kind.systemImage)
-                        .font(.system(size: 22, weight: .medium))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 28)
-
-                    // The kind marker: three kinds share one panel, so the tile
-                    // says which one it is without relying on the icon alone.
-                    Image(systemName: kindBadge(item.kind))
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(.secondary)
+        Group {
+            if isEditing.wrappedValue {
+                tileBody(item)
+            } else {
+                Button {
+                    onOpen(item)
+                } label: {
+                    tileBody(item)
                 }
-
-                Text(item.displayLabel)
-                    .font(.caption2)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
+                .buttonStyle(.plain)
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 6)
-            .frame(height: 86)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(alignment: .topLeading) {
-                if isEditing.wrappedValue {
-                    Button {
-                        store.remove(item)
-                    } label: {
-                        Image(systemName: "minus.circle.fill")
-                            .font(.system(size: 20))
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, .red)
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: -6, y: -6)
-                    .accessibilityLabel(Text("Remove \(item.displayLabel)"))
-                }
-            }
-            .jiggle(isActive: isEditing.wrappedValue)
         }
-        .buttonStyle(.plain)
-        .allowsHitTesting(!isEditing.wrappedValue)
+        .overlay(alignment: .topLeading) {
+            if isEditing.wrappedValue {
+                Button {
+                    store.remove(item)
+                } label: {
+                    Image(systemName: "minus.circle.fill")
+                        .font(.system(size: 20))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .red)
+                }
+                .buttonStyle(.plain)
+                .offset(x: -6, y: -6)
+                .accessibilityLabel(Text("Remove \(item.displayLabel)"))
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if isEditing.wrappedValue {
+                Button {
+                    customizing = item
+                } label: {
+                    Image(systemName: "ellipsis.circle.fill")
+                        .font(.system(size: 18))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, Color(.systemGray))
+                }
+                .buttonStyle(.plain)
+                .offset(x: 6, y: -6)
+                .accessibilityLabel(Text("Customize \(item.displayLabel)"))
+            }
+        }
+        .jiggle(isActive: isEditing.wrappedValue)
         .accessibilityLabel(Text("\(item.kind.title): \(item.displayLabel)"))
         .contextMenu {
             Button {
-                renameText = item.label
-                renaming = item
+                customizing = item
             } label: {
-                Label("Rename Tile", systemImage: "pencil")
+                Label("Customize…", systemImage: "slider.horizontal.3")
             }
             Button(role: .destructive) {
                 store.remove(item)
@@ -165,6 +158,36 @@ struct WorkspaceLauncherView: View {
             store.move(source, to: item.slot)
             return true
         }
+    }
+
+    /// Содержимое плитки без обёртки-кнопки: иконка, метка типа и подпись.
+    private func tileBody(_ item: LauncherItem) -> some View {
+        VStack(spacing: 6) {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: item.resolvedSymbol)
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(LauncherPalette.color(item.tint) ?? Color.primary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 28)
+
+                // The kind marker: three kinds share one panel, so the tile
+                // says which one it is without relying on the icon alone.
+                Image(systemName: kindBadge(item.kind))
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
+
+            LauncherTileCaption(item: item, store: store, isEditing: isEditing.wrappedValue)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 6)
+        .frame(height: 86)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func addCell(slot: Int) -> some View {
@@ -212,43 +235,54 @@ struct WorkspaceLauncherView: View {
         }
     }
 
-    // MARK: - Rename
+    /// Подпись плитки. В правке — поле ввода прямо на месте: переименование не
+    /// спрятано в меню по долгому нажатию и не требует отдельного листа.
+    private struct LauncherTileCaption: View {
+        let item: LauncherItem
+        let store: LauncherStore
+        let isEditing: Bool
 
-    private func renameSheet(_ item: LauncherItem) -> some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField(item.objectTitle, text: $renameText)
-                        .textInputAutocapitalization(.words)
-                        .autocorrectionDisabled()
-                } header: {
-                    Text("Launcher Label")
-                } footer: {
-                    Text("The name on this tile only. It does not rename \(item.kind.title.lowercased()) “\(item.objectTitle)”.")
-                }
+        @State private var draft = ""
+        @FocusState private var focused: Bool
 
-                Section {
-                    Button("Use the object’s own name") {
-                        renameText = ""
-                    }
-                    .disabled(renameText.isEmpty)
+        var body: some View {
+            Group {
+                if isEditing {
+                    TextField("", text: $draft)
+                        .font(.caption2)
+                        .multilineTextAlignment(.center)
+                        .textFieldStyle(.plain)
+                        .focused($focused)
+                        .submitLabel(.done)
+                        .onSubmit(commit)
+                        .onChange(of: focused) { _, nowFocused in
+                            if !nowFocused { commit() }
+                        }
+                        .onAppear { draft = item.displayLabel }
+                        .onChange(of: item.displayLabel) { _, newValue in
+                            if !focused { draft = newValue }
+                        }
+                } else {
+                    Text(item.displayLabel)
+                        .font(.caption2)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.8)
                 }
             }
-            .navigationTitle("Rename Tile")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { renaming = nil }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        store.setLabel(renameText, for: item.id)
-                        renaming = nil
-                    }
-                }
-            }
+            .frame(maxWidth: .infinity)
         }
-        .presentationDetents([.medium])
+
+        /// Пустое поле — не имя: возвращаем прежнее, иначе плитка станет безымянной.
+        private func commit() {
+            let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                draft = item.displayLabel
+                return
+            }
+            guard trimmed != item.displayLabel else { return }
+            store.setLabel(trimmed == item.objectTitle ? "" : trimmed, for: item.id)
+        }
     }
 }
 

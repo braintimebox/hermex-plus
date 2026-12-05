@@ -27,12 +27,15 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
         var systemImage: String
         /// Section name from `HermesDeepLink.sectionNames`, used to build the tap URL.
         var section: String
+        /// Palette name the owner picked for this tile's accent, if any.
+        var tint: String?
 
-        init(id: String, title: String, systemImage: String, section: String) {
+        init(id: String, title: String, systemImage: String, section: String, tint: String? = nil) {
             self.id = id
             self.title = title
             self.systemImage = systemImage
             self.section = section
+            self.tint = tint
         }
     }
 

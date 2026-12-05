@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D1A000000000000000000213 /* LauncherCustomizeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000202 /* LauncherCustomizeSheet.swift */; };
 		D1A000000000000000000211 /* LauncherSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000201 /* LauncherSnapshot.swift */; };
 		D1A000000000000000000212 /* LauncherSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000201 /* LauncherSnapshot.swift */; };
 		D1A000000000000000000113 /* TraceChain.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000103 /* TraceChain.swift */; };
@@ -623,6 +624,7 @@ A51F4C39A46B15FC43D650F0 /* RoomAttachmentPicker.swift in Sources */ = {isa = PB
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D1A000000000000000000202 /* LauncherCustomizeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherCustomizeSheet.swift; sourceTree = "<group>"; };
 		D1A000000000000000000201 /* LauncherSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets/LauncherSnapshot.swift; sourceTree = "<group>"; };
 		D1A000000000000000000103 /* TraceChain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceChain.swift; sourceTree = "<group>"; };
 		D1A000000000000000000102 /* MetricKitBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics/MetricKitBridge.swift; sourceTree = "<group>"; };
@@ -1629,6 +1631,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 				DF5A0AA3176ACE9CF5BD0141 /* RoomScheduleView.swift */,
 				C8E407F60FD7E0879977891C /* AppDock.swift */,
 				8F10AB7F0260257033506D83 /* LauncherModels.swift */,
+				D1A000000000000000000202 /* LauncherCustomizeSheet.swift */,
 				614F40182E7DE3DD8AA0DD60 /* WorkspaceLauncherView.swift */,
 				40935E2E863FC3445EE2A1D0 /* LauncherAddSheet.swift */,
 				D1C0DE000000000000000002 /* RoomIconStore.swift */,
@@ -2258,6 +2261,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1A000000000000000000213 /* LauncherCustomizeSheet.swift in Sources */,
 				D1A000000000000000000211 /* LauncherSnapshot.swift in Sources */,
 				D1A000000000000000000111 /* CrashDiag.swift in Sources */,
 				D1A000000000000000000112 /* MetricKitBridge.swift in Sources */,

@@ -86,6 +86,11 @@ struct LauncherItem: Codable, Identifiable, Equatable, Sendable {
     var label: String
     /// Which of the launcher's 12 slots the tile occupies (0 = top-left).
     var slot: Int
+    /// SF Symbol the owner picked for this tile. `nil`/empty means the kind's own
+    /// glyph — customisation is an addition, never a requirement.
+    var symbol: String?
+    /// Palette name for the tile's accent. `nil` means the default label colour.
+    var tint: String?
 
     init(
         id: UUID = UUID(),
@@ -93,7 +98,9 @@ struct LauncherItem: Codable, Identifiable, Equatable, Sendable {
         objectID: String,
         objectTitle: String,
         label: String = "",
-        slot: Int
+        slot: Int,
+        symbol: String? = nil,
+        tint: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -101,6 +108,8 @@ struct LauncherItem: Codable, Identifiable, Equatable, Sendable {
         self.objectTitle = objectTitle
         self.label = label
         self.slot = slot
+        self.symbol = symbol
+        self.tint = tint
     }
 
     /// What the tile draws: the Launcher Label when the owner set one, otherwise
@@ -108,6 +117,12 @@ struct LauncherItem: Codable, Identifiable, Equatable, Sendable {
     var displayLabel: String {
         let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? objectTitle : trimmed
+    }
+
+    /// The glyph on the tile: the owner's pick when there is one, else the kind's.
+    var resolvedSymbol: String {
+        let picked = (symbol ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return picked.isEmpty ? kind.systemImage : picked
     }
 
     /// Identity of what the tile points at, used to stop the same object being
@@ -242,6 +257,16 @@ final class LauncherStore {
         save()
     }
 
+    /// Sets everything the owner can change about one tile in a single write, so a
+    /// rename plus an icon pick never half-apply or publish the widget twice.
+    func setAppearance(label: String, symbol: String?, tint: String?, for id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].label = label
+        items[index].symbol = symbol
+        items[index].tint = tint
+        save()
+    }
+
     /// Refreshes the remembered name of a tile's object, for when the owner
     /// renamed the session/bot/room through the normal UI. The Launcher Label is
     /// left untouched.
@@ -298,8 +323,9 @@ final class LauncherStore {
             slots[item.slot] = LauncherSnapshot.Slot(
                 id: "\(item.kind.rawValue):\(item.objectID)",
                 title: item.displayLabel,
-                systemImage: item.kind.systemImage,
-                section: Self.sectionName(for: item.kind)
+                systemImage: item.resolvedSymbol,
+                section: Self.sectionName(for: item.kind),
+                tint: item.tint
             )
         }
         LauncherSnapshot(slots: slots).write()

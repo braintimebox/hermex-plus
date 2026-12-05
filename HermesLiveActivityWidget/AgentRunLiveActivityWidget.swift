@@ -573,6 +573,28 @@ private enum LauncherWidgetLink {
 /// Плитка виджета — та же геометрия, что у первого launcher'а в приложении:
 /// иконка 22 pt, подпись в две строки, высота 86, радиус 14. Пустая ячейка —
 /// прозрачная: на рабочем столе «+» добавить нельзя, поэтому дырка не рисуется.
+/// Те же имена акцентов, что в приложении: снапшот хранит имя, а не `Color`,
+/// поэтому расширение обязано знать таблицу, но не делит с приложением типы.
+private enum LauncherWidgetPalette {
+    static func color(_ name: String?) -> Color? {
+        switch name {
+        case "blue": .blue
+        case "indigo": .indigo
+        case "purple": .purple
+        case "pink": .pink
+        case "red": .red
+        case "orange": .orange
+        case "yellow": .yellow
+        case "green": .green
+        case "mint": .mint
+        case "teal": .teal
+        case "cyan": .cyan
+        case "gray": .gray
+        default: nil
+        }
+    }
+}
+
 /// Незанятая ячейка — «+», как в первом launcher'е: лист должен читаться
 /// как сетка 12 ячеек, а не как вырезанная дырка.
 private struct LauncherWidgetEmptyTileView: View {
@@ -599,6 +621,7 @@ private struct LauncherWidgetTileView: View {
             VStack(spacing: 6) {
                 Image(systemName: slot.systemImage)
                     .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(LauncherWidgetPalette.color(slot.tint) ?? Color.primary)
                     .frame(maxWidth: .infinity)
                     .frame(height: 28)
 
