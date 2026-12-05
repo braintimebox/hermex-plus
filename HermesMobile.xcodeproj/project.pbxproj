@@ -624,7 +624,7 @@ A51F4C39A46B15FC43D650F0 /* RoomAttachmentPicker.swift in Sources */ = {isa = PB
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		D1A000000000000000000202 /* LauncherCustomizeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherCustomizeSheet.swift; sourceTree = "<group>"; };
+		D1A000000000000000000202 /* LauncherCustomizeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Launcher/LauncherCustomizeSheet.swift"; sourceTree = "<group>"; };
 		D1A000000000000000000201 /* LauncherSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets/LauncherSnapshot.swift; sourceTree = "<group>"; };
 		D1A000000000000000000103 /* TraceChain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceChain.swift; sourceTree = "<group>"; };
 		D1A000000000000000000102 /* MetricKitBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics/MetricKitBridge.swift; sourceTree = "<group>"; };
