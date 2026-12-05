@@ -104,6 +104,27 @@ import XCTest
         XCTAssertNil(decoded.slots[1])
     }
 
+    func testLauncherLayoutFileNameIsPerServerAndPathSafe() {
+        XCTAssertEqual(LauncherSnapshot.layoutFileName(for: "hermes.example"), "launcher-hermes.example.json")
+        XCTAssertFalse(LauncherSnapshot.layoutFileName(for: "https://a/b").contains("/"))
+        XCTAssertNotEqual(
+            LauncherSnapshot.layoutFileName(for: "a.example"),
+            LauncherSnapshot.layoutFileName(for: "b.example")
+        )
+    }
+
+    func testWidgetTapPointsAtTheObjectNotAtTheSection() throws {
+        let url = try XCTUnwrap(HermesDeepLink.launcherOpenURL(kind: "bot", objectID: "work"))
+        let target = try XCTUnwrap(HermesDeepLink.launcherOpenTarget(from: url))
+        XCTAssertEqual(target.kind, "bot")
+        XCTAssertEqual(target.objectID, "work")
+
+        // Неизвестный тип и пустой id не превращаются в ссылку.
+        XCTAssertNil(HermesDeepLink.launcherOpenURL(kind: "unicorn", objectID: "x"))
+        XCTAssertNil(HermesDeepLink.launcherOpenTarget(from: URL(string: "hermes-agent://launcher-open?kind=bot")!))
+        XCTAssertNil(HermesDeepLink.launcherOpenTarget(from: URL(string: "hermes-agent://section?tab=chats")!))
+    }
+
     func testLauncherSnapshotRoundTrips() throws {
         let snapshot = LauncherSnapshot(slots: [
             .init(id: "bot:alpha", title: "Alpha", systemImage: "cpu", section: "bots"),

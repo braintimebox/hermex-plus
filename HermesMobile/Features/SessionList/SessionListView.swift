@@ -779,9 +779,15 @@ struct SessionListView: View {
     /// switches to the owning section and points it at the existing object — it
     /// never creates anything.
     private func openLauncherItem(_ item: LauncherItem) {
-        switch item.kind {
+        openLauncherTarget(kind: item.kind, objectID: item.objectID)
+    }
+
+    /// Единственный маршрут «плитка → объект». Им пользуются и панель в приложении,
+    /// и тап по плитке виджета: два разных пути разошлись бы в поведении.
+    private func openLauncherTarget(kind: LauncherObjectKind, objectID: String) {
+        switch kind {
         case .chat:
-            guard let session = viewModel.sessions.first(where: { $0.sessionId == item.objectID }) else {
+            guard let session = viewModel.sessions.first(where: { $0.sessionId == objectID }) else {
                 // The chat is not in the loaded list (deleted, or under another
                 // profile). Leaving the owner where they are is honest; opening a
                 // guess would not be.
@@ -800,12 +806,12 @@ struct SessionListView: View {
             showsBots = true
             botsScope = .bots
             navigationState.select(tab: .bots)
-            Task { await prepareLauncherBot(profileID: item.objectID) }
+            Task { await prepareLauncherBot(profileID: objectID) }
         case .group:
             showsBots = true
             botsScope = .rooms
             navigationState.select(tab: .groups)
-            Task { await prepareLauncherRoom(roomID: item.objectID) }
+            Task { await prepareLauncherRoom(roomID: objectID) }
         }
     }
 
@@ -950,6 +956,14 @@ struct SessionListView: View {
             guard let raw = note.userInfo?["tab"] as? String,
                   let tab = AppTab(rawValue: raw) else { return }
             navigationState.select(tab: tab)
+        }
+        // Тап по плитке виджета: открыть именно этот объект.
+        .onReceive(NotificationCenter.default.publisher(for: .hermesOpenLauncherTarget)) { note in
+            guard let rawKind = note.userInfo?["kind"] as? String,
+                  let kind = LauncherObjectKind(rawValue: rawKind),
+                  let objectID = note.userInfo?["id"] as? String
+            else { return }
+            openLauncherTarget(kind: kind, objectID: objectID)
         }
         .background {
             // Встряхивание телефона — вход и выход из режима правки панели.

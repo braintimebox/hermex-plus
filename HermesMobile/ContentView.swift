@@ -118,6 +118,17 @@ struct ContentView: View {
             return
         }
 
+        // Плитка виджета: открыть конкретный объект, а не раздел. Раньше все
+        // плитки вели в список, то есть виджет экономил ноль действий.
+        if let target = HermesDeepLink.launcherOpenTarget(from: url) {
+            NotificationCenter.default.post(
+                name: .hermesOpenLauncherTarget,
+                object: nil,
+                userInfo: ["kind": target.kind, "id": target.objectID]
+            )
+            return
+        }
+
         // A fresh request each time (new `id`) so a repeat invocation re-triggers navigation
         // even if the previous one's value still lingers downstream. The voice variant carries
         // `autoStartsVoiceInput` so the composer begins dictation once it appears (#338).

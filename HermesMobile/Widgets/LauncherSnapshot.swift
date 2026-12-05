@@ -15,7 +15,13 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
     static let columns = 4
     static let rows = 3
     static let slotCount = columns * rows
+    /// Legacy single-file name. Kept only so a build that predates per-server
+    /// layouts can still read something sensible.
     static let fileName = "launcher.json"
+    /// Points at the layout of the server that owns the Home Screen right now.
+    static let activePointerFileName = "launcher-active.json"
+    /// Kinds the widget extension registers; the app reloads exactly these.
+    static let widgetKinds = ["LauncherSmallWidget", "LauncherGridWidget", "LauncherFullWidget"]
     /// Small enough that a corrupt or hostile file can never bloat the App Group;
     /// twelve tiles with short titles sit far below this.
     static let byteLimit = 8 * 1024
@@ -69,7 +75,22 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
 
     // MARK: - App Group storage
 
-    static func fileURL(in bundle: Bundle = .main) -> URL? {
+    /// One layout per server. The tiles themselves are already stored per host;
+    /// a single shared file let the server touched last overwrite the Home Screen
+    /// of every other one.
+    struct ActivePointer: Codable, Equatable, Sendable {
+        var serverKey: String
+    }
+
+    static func layoutFileName(for serverKey: String) -> String {
+        let safe = serverKey
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: ":", with: "_")
+            .replacingOccurrences(of: " ", with: "_")
+        return "launcher-\(safe).json"
+    }
+
+    static func containerURL(in bundle: Bundle = .main) -> URL? {
         #if canImport(Darwin)
         guard let group = bundle.object(forInfoDictionaryKey: "HermesAppGroupIdentifier") as? String,
               !group.isEmpty,
@@ -77,7 +98,7 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
                 forSecurityApplicationGroupIdentifier: group
               )
         else { return nil }
-        return container.appendingPathComponent(fileName, isDirectory: false)
+        return container
         #else
         // App Group containers exist only on Apple platforms. Off-Darwin the model
         // still compiles and behaves (normalisation, coding) — it simply has nowhere
@@ -86,24 +107,61 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
         #endif
     }
 
-    /// Missing or corrupt file reads as an empty grid: the panel then shows an
-    /// empty sheet instead of whatever was there for a different account.
-    static func read(in bundle: Bundle = .main) -> LauncherSnapshot {
-        guard let url = fileURL(in: bundle),
-              let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode(LauncherSnapshot.self, from: data)
-        else { return LauncherSnapshot() }
-        return LauncherSnapshot(slots: decoded.slots)
+    static func fileURL(for serverKey: String, in bundle: Bundle = .main) -> URL? {
+        containerURL(in: bundle)?.appendingPathComponent(layoutFileName(for: serverKey), isDirectory: false)
     }
 
+    static func legacyFileURL(in bundle: Bundle = .main) -> URL? {
+        containerURL(in: bundle)?.appendingPathComponent(fileName, isDirectory: false)
+    }
+
+    static func pointerURL(in bundle: Bundle = .main) -> URL? {
+        containerURL(in: bundle)?.appendingPathComponent(activePointerFileName, isDirectory: false)
+    }
+
+    /// Reads the layout of the server the pointer names; falls back to the legacy
+    /// single file so an upgrade does not show an empty Home Screen.
+    static func read(in bundle: Bundle = .main) -> LauncherSnapshot {
+        if let pointerURL = pointerURL(in: bundle),
+           let pointerData = try? Data(contentsOf: pointerURL),
+           let pointer = try? JSONDecoder().decode(ActivePointer.self, from: pointerData),
+           let url = fileURL(for: pointer.serverKey, in: bundle),
+           let data = try? Data(contentsOf: url),
+           let decoded = try? JSONDecoder().decode(LauncherSnapshot.self, from: data) {
+            return LauncherSnapshot(slots: decoded.slots)
+        }
+
+        if let legacy = legacyFileURL(in: bundle),
+           let data = try? Data(contentsOf: legacy),
+           let decoded = try? JSONDecoder().decode(LauncherSnapshot.self, from: data) {
+            return LauncherSnapshot(slots: decoded.slots)
+        }
+
+        return LauncherSnapshot()
+    }
+
+    /// Layout without a server context (tests, previews).
     @discardableResult
-    func write(in bundle: Bundle = .main) -> Bool {
-        guard let url = Self.fileURL(in: bundle) else { return false }
+    func write() -> Bool { write(serverKey: nil) }
+
+    /// Writes this layout for `serverKey` and marks that server as the active one,
+    /// so the widget always draws the workspace the owner last arranged.
+    @discardableResult
+    func write(serverKey: String?, in bundle: Bundle = .main) -> Bool {
         guard let data = try? JSONEncoder().encode(self), data.count <= Self.byteLimit else {
             return false
         }
+        guard let key = serverKey?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
+            guard let legacy = Self.legacyFileURL(in: bundle) else { return false }
+            do { try data.write(to: legacy, options: .atomic); return true } catch { return false }
+        }
+        guard let url = Self.fileURL(for: key, in: bundle),
+              let pointerURL = Self.pointerURL(in: bundle),
+              let pointerData = try? JSONEncoder().encode(ActivePointer(serverKey: key))
+        else { return false }
         do {
             try data.write(to: url, options: .atomic)
+            try pointerData.write(to: pointerURL, options: .atomic)
             return true
         } catch {
             return false

@@ -136,6 +136,51 @@ enum HermesDeepLink {
         return sectionNames.contains(name) ? name : nil
     }
 
+    // MARK: - Launcher tile
+
+    /// `hermes-agent://launcher-open?kind=bot&id=<profile>` — открывает объект,
+    /// на который указывает плитка. Виджет не носит токенов: он называет только
+    /// то, что уже лежит в раскладке.
+    static let launcherOpenHost = "launcher-open"
+    static let launcherKindQueryItem = "kind"
+    static let launcherIDQueryItem = "id"
+    /// Kinds a tile can point at — `LauncherObjectKind`'s raw values.
+    static let launcherKinds = ["bot", "group", "chat"]
+    static let hermesOpenLauncherTarget = Notification.Name("hermes.openLauncherTarget")
+
+    struct LauncherOpenTarget: Equatable, Sendable {
+        let kind: String
+        let objectID: String
+    }
+
+    static func launcherOpenURL(kind: String, objectID: String) -> URL? {
+        let kind = kind.lowercased()
+        guard launcherKinds.contains(kind),
+              !objectID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        var components = URLComponents()
+        components.scheme = scheme
+        components.host = launcherOpenHost
+        components.queryItems = [
+            URLQueryItem(name: launcherKindQueryItem, value: kind),
+            URLQueryItem(name: launcherIDQueryItem, value: objectID)
+        ]
+        return components.url
+    }
+
+    static func launcherOpenTarget(from url: URL) -> LauncherOpenTarget? {
+        guard url.scheme?.lowercased() == scheme,
+              url.host?.lowercased() == launcherOpenHost
+        else { return nil }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard let kind = items.first(where: { $0.name == launcherKindQueryItem })?.value?.lowercased(),
+              launcherKinds.contains(kind),
+              let id = items.first(where: { $0.name == launcherIDQueryItem })?.value,
+              !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        return LauncherOpenTarget(kind: kind, objectID: id)
+    }
+
     /// Server-owned webui destination, shared by notification and Live Activity taps.
     /// The main app's WebuiPushDestination parses it and owns sign-in/server routing.
     static func webuiSessionURL(server: URL, sessionID: String) -> URL? {

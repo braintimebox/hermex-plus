@@ -558,15 +558,29 @@ private struct LauncherWidgetTile: Identifiable {
 }
 
 private enum LauncherWidgetLink {
-    /// `…://section?tab=…`, собранная из схемы текущей сборки.
-    static func url(for section: String) -> URL? {
-        let scheme = Bundle.main.object(forInfoDictionaryKey: "HermesURLScheme") as? String
-            ?? "hermes-agent"
-        var components = URLComponents()
-        components.scheme = scheme
-        components.host = "section"
-        components.queryItems = [URLQueryItem(name: "tab", value: section)]
-        return components.url
+    /// Тап открывает **объект** плитки, а не раздел. `Slot.id` уже хранит
+    /// `kind:objectID`, поэтому разбор здесь, а сборка — в общем `HermesDeepLink`.
+    static func url(for slot: LauncherSnapshot.Slot) -> URL {
+        let parts = slot.id.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        if parts.count == 2,
+           let objectURL = HermesDeepLink.launcherOpenURL(
+                kind: String(parts[0]),
+                objectID: String(parts[1])
+           ) {
+            return objectURL
+        }
+        // Резерв: раздел всё лучше, чем ничего, если идентификатор испорчен.
+        return HermesDeepLink.sectionURL(tab: slot.section) ?? URL(string: "about:blank")!
+    }
+
+    /// Значок типа: два объекта с одинаковой иконкой всё равно различимы.
+    static func badge(for slot: LauncherSnapshot.Slot) -> String? {
+        switch slot.id.split(separator: ":", maxSplits: 1).first.map(String.init) {
+        case "bot": "circle.fill"
+        case "group": "square.fill"
+        case "chat": "bubble.fill"
+        default: nil
+        }
     }
 }
 
@@ -617,13 +631,21 @@ private struct LauncherWidgetTileView: View {
     let slot: LauncherSnapshot.Slot
 
     var body: some View {
-        Link(destination: LauncherWidgetLink.url(for: slot.section) ?? URL(string: "about:blank")!) {
+        Link(destination: LauncherWidgetLink.url(for: slot)) {
             VStack(spacing: 6) {
-                Image(systemName: slot.systemImage)
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(LauncherWidgetPalette.color(slot.tint) ?? Color.primary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 28)
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: slot.systemImage)
+                        .font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(LauncherWidgetPalette.color(slot.tint) ?? Color.primary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 28)
+
+                    if let badge = LauncherWidgetLink.badge(for: slot) {
+                        Image(systemName: badge)
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
 
                 Text(slot.title)
                     .font(.caption2)
@@ -668,7 +690,7 @@ struct LauncherSmallWidget: Widget {
             LauncherSmallWidgetView()
         }
         .configurationDisplayName("Launcher 2 × 2")
-        .description("Four section shortcuts in a square.")
+        .description("Four tiles of your launcher, in a square.")
         .supportedFamilies([.systemSmall])
     }
 }
@@ -676,11 +698,11 @@ struct LauncherSmallWidget: Widget {
 /// 4 × 2 — меню плюс «New chat».
 struct LauncherGridWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LauncherGridWidget", provider: LauncherTimelineProvider(rowCount: 2)) { _ in
+        StaticConfiguration(kind: "LauncherGridWidget", provider: LauncherTimelineProvider(rowCount: 1)) { _ in
             LauncherWidgetView(rowCount: 1)
         }
-        .configurationDisplayName("Launcher 4 × 2")
-        .description("Eight shortcuts: sections and a new chat.")
+        .configurationDisplayName("Launcher 4 × 1")
+        .description("The first row of your launcher.")
         .supportedFamilies([.systemMedium])
     }
 }
@@ -692,7 +714,7 @@ struct LauncherFullWidget: Widget {
             LauncherWidgetView(rowCount: 3)
         }
         .configurationDisplayName("Launcher 4 × 3")
-        .description("The whole launcher on the Home Screen.")
+        .description("All twelve tiles of your launcher.")
         .supportedFamilies([.systemLarge])
     }
 }
@@ -705,9 +727,10 @@ private struct LauncherTimelineProvider: TimelineProvider {
         completion(LauncherEntry(date: Date()))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<LauncherEntry>) -> Void) {
-        // Данных нет и они не нужны: содержимое статично, поэтому одна запись
-        // без запроса обновления — виджет не тратит батарею и не ходит в сеть.
-        completion(Timeline(entries: [LauncherEntry(date: Date())], policy: .never))
+        // Содержимое НЕ статично: оно приходит из раскладки приложения. Файл
+        // меняется — приложение зовёт reloadTimelines, но страховка на случай
+        // пропущенного вызова дешевле, чем устаревший рабочий стол.
+        completion(Timeline(entries: [LauncherEntry(date: Date())], policy: .after(Date().addingTimeInterval(15 * 60))))
     }
 }
 
@@ -727,7 +750,7 @@ private struct LauncherSmallWidgetView: View {
         LazyVGrid(columns: columns, spacing: 6) {
             ForEach(0..<4, id: \.self) { index in
                 if index < snapshot.slots.count, let tile = snapshot.slots[index] {
-                    Link(destination: LauncherWidgetLink.url(for: tile.section) ?? URL(string: "about:blank")!) {
+                    Link(destination: LauncherWidgetLink.url(for: tile)) {
                         VStack(spacing: 3) {
                             Image(systemName: tile.systemImage)
                                 .font(.system(size: 17, weight: .medium))

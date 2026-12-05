@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 /// What a launcher tile points at.
 ///
@@ -186,12 +187,16 @@ final class LauncherStore {
 
     private let defaults: UserDefaults
     private let storageKey: String
+    /// Host of the server this panel belongs to. The widget layout is stored per
+    /// host for the same reason the tiles are: two servers must not share a panel.
+    private let host: String
 
     init(server: URL, defaults: UserDefaults = .standard) {
         self.defaults = defaults
         // Host-scoped so two servers never share tiles. Scheme is dropped on
         // purpose: http→https on the same host is the same workspace.
         let host = server.host ?? server.absoluteString
+        self.host = host
         storageKey = "launcher.items.\(host)"
         items = []
         load()
@@ -328,7 +333,12 @@ final class LauncherStore {
                 tint: item.tint
             )
         }
-        LauncherSnapshot(slots: slots).write()
+        LauncherSnapshot(slots: slots).write(serverKey: host)
+        // Без этого виджет живёт по `policy: .never` и показывает раскладку до
+        // перезапуска: провайдер не узнаёт, что файл изменился.
+        for kind in LauncherSnapshot.widgetKinds {
+            WidgetCenter.shared.reloadTimelines(ofKind: kind)
+        }
     }
 
     private static func sectionName(for kind: LauncherObjectKind) -> String {
