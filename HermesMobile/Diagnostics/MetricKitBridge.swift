@@ -26,6 +26,7 @@ import MetricKit
 /// JSON exceeds `payloadLimit` is archived in full on disk and announced with a
 /// metadata-only event. Truncating a call stack in place would silently destroy
 /// the frames that identify the bug, which is the one thing worth keeping.
+#if HERMES_METRICKIT_V27
 @available(iOS 27.0, *)
 final class MetricKitBridge {
     static let shared = MetricKitBridge()
@@ -221,3 +222,18 @@ final class MetricKitBridge {
         }
     }
 }
+
+#else
+
+/// The iOS 27 MetricKit surface (`MetricManager`, `MetricReport`,
+/// `DiagnosticReport`, `DiagnosticResult`) does not exist in the SDK the CI
+/// builds with, and referring to a missing type fails to compile even behind
+/// `@available`. The flag is therefore opt-in: when the toolchain carries the
+/// iOS 27 SDK, define `HERMES_METRICKIT_V27` and the real bridge comes back.
+@available(iOS 27.0, *)
+final class MetricKitBridge {
+    static let shared = MetricKitBridge()
+    func start() {}
+}
+
+#endif

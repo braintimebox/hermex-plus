@@ -55,7 +55,7 @@ import WidgetKit
             let isCurrent = profile.lookRevision != nil
                 && [false, true].allSatisfy { FileManager.default.fileExists(atPath: file.avatarURL(name, dark: $0).path) }
             let photo = photos[profile.id]
-            guard !isCurrent, !(profile.isPhoto && photo == nil) else { continue }
+            guard !isCurrent, !(profile.hasAvatar && photo == nil) else { continue }
             try? FileManager.default.createDirectory(at: file.avatarDirectory, withIntermediateDirectories: true)
             for dark in [false, true] {
                 guard let data = Self.avatar(profile, photo: photo, dark: dark) else { continue }
