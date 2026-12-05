@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D1A000000000000000000211 /* LauncherSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000201 /* LauncherSnapshot.swift */; };
+		D1A000000000000000000212 /* LauncherSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000201 /* LauncherSnapshot.swift */; };
 		D1A000000000000000000113 /* TraceChain.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000103 /* TraceChain.swift */; };
 		D1A000000000000000000112 /* MetricKitBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000102 /* MetricKitBridge.swift */; };
 		D1A000000000000000000111 /* CrashDiag.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000101 /* CrashDiag.swift */; };
@@ -621,6 +623,7 @@ A51F4C39A46B15FC43D650F0 /* RoomAttachmentPicker.swift in Sources */ = {isa = PB
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D1A000000000000000000201 /* LauncherSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets/LauncherSnapshot.swift; sourceTree = "<group>"; };
 		D1A000000000000000000103 /* TraceChain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceChain.swift; sourceTree = "<group>"; };
 		D1A000000000000000000102 /* MetricKitBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics/MetricKitBridge.swift; sourceTree = "<group>"; };
 		D1A000000000000000000101 /* CrashDiag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics/CrashDiag.swift; sourceTree = "<group>"; };
@@ -1244,6 +1247,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */ = {isa = PBXFileRefere
 		1A2B3C4D5E6F700000000031 /* HermesMobile */ = {
 			isa = PBXGroup;
 			children = (
+				D1A000000000000000000201 /* LauncherSnapshot.swift */,
 				D1A000000000000000000101 /* CrashDiag.swift */,
 				D1A000000000000000000102 /* MetricKitBridge.swift */,
 				D1A000000000000000000103 /* TraceChain.swift */,
@@ -2254,6 +2258,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1A000000000000000000211 /* LauncherSnapshot.swift in Sources */,
 				D1A000000000000000000111 /* CrashDiag.swift in Sources */,
 				D1A000000000000000000112 /* MetricKitBridge.swift in Sources */,
 				D1A000000000000000000113 /* TraceChain.swift in Sources */,
@@ -2826,6 +2831,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1A000000000000000000212 /* LauncherSnapshot.swift in Sources */,
 				D1A000000000000000000015 /* BotWidgetIntent.swift in Sources */,
 				D1A000000000000000000013 /* BotWidgetSnapshot.swift in Sources */,
 				D1A000000000000000000011 /* BotWidget.swift in Sources */,

@@ -557,29 +557,8 @@ private struct LauncherWidgetTile: Identifiable {
     let section: String
 }
 
-private enum LauncherWidgetCatalog {
-    static let tiles: [LauncherWidgetTile] = [
-        .init(id: "chats", title: "Chats", systemImage: "bubble.left.and.bubble.right", section: "chats"),
-        .init(id: "bots", title: "Bots", systemImage: "cpu", section: "bots"),
-        .init(id: "groups", title: "Groups", systemImage: "person.3", section: "groups"),
-        .init(id: "kanban", title: "Kanban", systemImage: "rectangle.split.3x1", section: "kanban"),
-        .init(id: "settings", title: "Settings", systemImage: "gearshape", section: "settings"),
-        .init(id: "new", title: "New chat", systemImage: "square.and.pencil", section: "chats"),
-        .init(id: "voice", title: "Voice", systemImage: "mic", section: "chats"),
-        .init(id: "open", title: "Open", systemImage: "arrow.up.forward.app", section: "chats"),
-    ]
-
-    static func rows(_ count: Int) -> [[LauncherWidgetTile]] {
-        // Каждый ряд — своя четвёрка. Плиток в каталоге шесть, поэтому третий ряд
-        // может быть пустым: пустой ряд рисует заглушки, а не падает на диапазоне.
-        (0..<count).map { row in
-            let start = row * 4
-            guard start < tiles.count else { return [] }
-            return Array(tiles[start..<min(start + 4, tiles.count)])
-        }
-    }
-
-    /// Ссылка `…://section?tab=…`, собранная из схемы текущей сборки.
+private enum LauncherWidgetLink {
+    /// `…://section?tab=…`, собранная из схемы текущей сборки.
     static func url(for section: String) -> URL? {
         let scheme = Bundle.main.object(forInfoDictionaryKey: "HermesURLScheme") as? String
             ?? "hermes-agent"
@@ -591,21 +570,21 @@ private enum LauncherWidgetCatalog {
     }
 }
 
-/// Один ряд плиток; используется всеми тремя размерами.
+/// Один ряд из четырёх ячеек. Пустая ячейка не рисует ничего: владелец просил
+/// чистый лист, а серая заглушка читается как «сломанная плитка».
 private struct LauncherWidgetRow: View {
-    let tiles: [LauncherWidgetTile]
+    let slots: [LauncherSnapshot.Slot?]
 
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(0..<4, id: \.self) { index in
-                if index < tiles.count {
-                    let tile = tiles[index]
-                    Link(destination: LauncherWidgetCatalog.url(for: tile.section) ?? URL(string: "about:blank")!) {
+            ForEach(0..<LauncherSnapshot.columns, id: \.self) { index in
+                if index < slots.count, let slot = slots[index] {
+                    Link(destination: LauncherWidgetLink.url(for: slot.section) ?? URL(string: "about:blank")!) {
                         VStack(spacing: 5) {
-                            Image(systemName: tile.systemImage)
+                            Image(systemName: slot.systemImage)
                                 .font(.system(size: 20, weight: .medium))
                                 .frame(maxWidth: .infinity)
-                            Text(tile.title)
+                            Text(slot.title)
                                 .font(.caption2)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
@@ -615,8 +594,7 @@ private struct LauncherWidgetRow: View {
                         .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                 } else {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(.quaternary.opacity(0.18))
+                    Color.clear
                 }
             }
         }
@@ -677,7 +655,7 @@ private struct LauncherEntry: TimelineEntry {
     let date: Date
 }
 
-/// Квадратный виджет: две колонки, две строки, четыре плитки.
+/// Квадратный виджет: две колонки, две строки — первые четыре ячейки раскладки.
 private struct LauncherSmallWidgetView: View {
     private let columns = [
         GridItem(.flexible(), spacing: 6),
@@ -685,19 +663,24 @@ private struct LauncherSmallWidgetView: View {
     ]
 
     var body: some View {
+        let snapshot = LauncherSnapshot.read()
         LazyVGrid(columns: columns, spacing: 6) {
-            ForEach(Array(LauncherWidgetCatalog.tiles.prefix(4).enumerated()), id: \.element.id) { _, tile in
-                Link(destination: LauncherWidgetCatalog.url(for: tile.section) ?? URL(string: "about:blank")!) {
-                    VStack(spacing: 3) {
-                        Image(systemName: tile.systemImage)
-                            .font(.system(size: 17, weight: .medium))
-                        Text(tile.title)
-                            .font(.system(size: 9))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+            ForEach(0..<4, id: \.self) { index in
+                if index < snapshot.slots.count, let tile = snapshot.slots[index] {
+                    Link(destination: LauncherWidgetLink.url(for: tile.section) ?? URL(string: "about:blank")!) {
+                        VStack(spacing: 3) {
+                            Image(systemName: tile.systemImage)
+                                .font(.system(size: 17, weight: .medium))
+                            Text(tile.title)
+                                .font(.system(size: 9))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                } else {
+                    Color.clear
                 }
             }
         }
@@ -710,9 +693,13 @@ private struct LauncherWidgetView: View {
     let rowCount: Int
 
     var body: some View {
+        // Раскладку задаёт приложение: виджет её только отражает.
+        let snapshot = LauncherSnapshot.read()
         VStack(spacing: 8) {
             ForEach(0..<rowCount, id: \.self) { row in
-                LauncherWidgetRow(tiles: LauncherWidgetCatalog.rows(rowCount)[row])
+                let start = row * LauncherSnapshot.columns
+                let end = min(start + LauncherSnapshot.columns, snapshot.slots.count)
+                LauncherWidgetRow(slots: Array(snapshot.slots[start..<end]))
             }
         }
         .padding(10)

@@ -136,11 +136,11 @@ struct LauncherAddSlot: Identifiable, Equatable {
 enum LauncherLayout {
     static let rowsKey = "launcher.rows"
     /// 1...2: один ряд личных плиток или оба.
-    static let rowOptions = [1, 2]
+    static let rowOptions = [1, 2, 3]
     /// По умолчанию — один ряд. Панель должна освобождать место, а не занимать:
     /// три ряда над списком чатов повторяли то, что и так делает док, и отнимали
     /// экран. Полная сетка 4 × 3 остаётся выбором в «Customize».
-    static let defaultRows = 1
+    static let defaultRows = 3
 
     static func rows(in defaults: UserDefaults = .standard) -> Int {
         let stored = defaults.object(forKey: rowsKey) as? Int ?? defaultRows
@@ -164,7 +164,7 @@ final class LauncherStore {
     /// владелец назвал явно: больше не влезает в виджет 4 × 4, где верхние два
     /// ряда занимает системный блок.
     static let columns = 4
-    static let personalRows = 2
+    static let personalRows = 3
     static let capacity = columns * personalRows
 
     private(set) var items: [LauncherItem]
@@ -286,5 +286,30 @@ final class LauncherStore {
     private func save() {
         guard let data = try? JSONEncoder().encode(items) else { return }
         defaults.set(data, forKey: storageKey)
+        publishWidgetSnapshot()
+    }
+
+    /// Mirrors the arrangement into the App Group so the Home Screen widget draws
+    /// the same 4 × 3 grid the owner sees in the app. The widget never invents
+    /// tiles of its own: an unfilled cell stays empty.
+    private func publishWidgetSnapshot() {
+        var slots: [LauncherSnapshot.Slot?] = Array(repeating: nil, count: LauncherSnapshot.slotCount)
+        for item in items where (0..<LauncherSnapshot.slotCount).contains(item.slot) {
+            slots[item.slot] = LauncherSnapshot.Slot(
+                id: "\(item.kind.rawValue):\(item.objectID)",
+                title: item.displayLabel,
+                systemImage: item.kind.systemImage,
+                section: Self.sectionName(for: item.kind)
+            )
+        }
+        LauncherSnapshot(slots: slots).write()
+    }
+
+    private static func sectionName(for kind: LauncherObjectKind) -> String {
+        switch kind {
+        case .bot: "bots"
+        case .group: "groups"
+        case .chat: "chats"
+        }
     }
 }
