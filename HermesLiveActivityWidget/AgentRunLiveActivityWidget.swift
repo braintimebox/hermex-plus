@@ -6,6 +6,9 @@ import WidgetKit
 struct HermesLiveActivityWidgetBundle: WidgetBundle {
     var body: some Widget {
         AgentRunLiveActivityWidget()
+        // Home Screen widget from upstream (BotWidget.swift). Registered here
+        // because this bundle is the extension's single @main entry point.
+        BotWidget()
         LauncherSmallWidget()
         LauncherGridWidget()
         LauncherFullWidget()

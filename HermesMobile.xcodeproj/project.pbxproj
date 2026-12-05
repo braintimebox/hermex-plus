@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D1A000000000000000000011 /* BotWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000001 /* BotWidget.swift */; };
+		D1A000000000000000000012 /* BotWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000002 /* BotWidgetSnapshot.swift */; };
+		D1A000000000000000000013 /* BotWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000002 /* BotWidgetSnapshot.swift */; };
+		D1A000000000000000000014 /* BotWidgetIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000003 /* BotWidgetIntent.swift */; };
+		D1A000000000000000000015 /* BotWidgetIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000003 /* BotWidgetIntent.swift */; };
+		D1A000000000000000000016 /* BotWidgetPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000004 /* BotWidgetPublisher.swift */; };
+		D1A000000000000000000017 /* BotWidgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000005 /* BotWidgetTests.swift */; };
 		05814DEA5DE4690F730B1E15 /* InsightsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 931EC010A2D940B0E42287A4 /* InsightsViewModel.swift */; };
 		26AB000000000000000000B1 /* ProvidersViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26AB000000000000000000F1 /* ProvidersViewModel.swift */; };
 		26AB000000000000000000B2 /* ProvidersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26AB000000000000000000F2 /* ProvidersView.swift */; };
@@ -611,6 +618,12 @@ A51F4C39A46B15FC43D650F0 /* RoomAttachmentPicker.swift in Sources */ = {isa = PB
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D1A000000000000000000001 /* BotWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotWidget.swift; sourceTree = "<group>"; };
+		D1A000000000000000000002 /* BotWidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets/BotWidgetSnapshot.swift; sourceTree = "<group>"; };
+		D1A000000000000000000003 /* BotWidgetIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets/BotWidgetIntent.swift; sourceTree = "<group>"; };
+		D1A000000000000000000004 /* BotWidgetPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets/BotWidgetPublisher.swift; sourceTree = "<group>"; };
+		D1A000000000000000000005 /* BotWidgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotWidgetTests.swift; sourceTree = "<group>"; };
+		D1A000000000000000000006 /* HermesLiveActivityWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HermesLiveActivityWidget.entitlements; sourceTree = "<group>"; };
 		0485E1E1FFB64A24BB729CD4 /* SlashCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlashCommandTests.swift; sourceTree = "<group>"; };
 		DFB41BE54A19587EB9037B7B /* ComposerFileTriggerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerFileTriggerTests.swift; sourceTree = "<group>"; };
 		8E518E24247E5D05AA76D419 /* FilePathSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePathSearchTests.swift; sourceTree = "<group>"; };
@@ -1225,6 +1238,9 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */ = {isa = PBXFileRefere
 		1A2B3C4D5E6F700000000031 /* HermesMobile */ = {
 			isa = PBXGroup;
 			children = (
+				D1A000000000000000000004 /* BotWidgetPublisher.swift */,
+				D1A000000000000000000003 /* BotWidgetIntent.swift */,
+				D1A000000000000000000002 /* BotWidgetSnapshot.swift */,
 				1A2B3C4D5E6F700000000011 /* HermesMobileApp.swift */,
 				1A2B3C4D5E6F700000000012 /* ContentView.swift */,
 				C685B6F6D49644DD98919B8A /* HermexLoggerQueue.swift */,
@@ -1277,6 +1293,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */ = {isa = PBXFileRefere
 		1A2B3C4D5E6F700000000034 /* HermesMobileTests */ = {
 			isa = PBXGroup;
 			children = (
+				D1A000000000000000000005 /* BotWidgetTests.swift */,
 				EE6A7BC5738C4EF9AB0A965B /* BotDraftTests.swift */,
 				99C6DFF0D61B19D668251BAD /* RoomAttachmentUploadTests.swift */,
 				38F575705571AA3187E5BF36 /* BotPasswordInputTests.swift */,
@@ -1936,6 +1953,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 		A04500000000000000000021 /* HermesLiveActivityWidget */ = {
 			isa = PBXGroup;
 			children = (
+				D1A000000000000000000001 /* BotWidget.swift */,
 				A04500000000000000000013 /* AgentRunLiveActivityWidget.swift */,
 				A04500000000000000000022 /* Resources */,
 			);
@@ -1945,6 +1963,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 		A04500000000000000000022 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				D1A000000000000000000006 /* HermesLiveActivityWidget.entitlements */,
 				A04500000000000000000014 /* Info.plist */,
 			);
 			path = Resources;
@@ -2226,6 +2245,9 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1A000000000000000000016 /* BotWidgetPublisher.swift in Sources */,
+				D1A000000000000000000014 /* BotWidgetIntent.swift in Sources */,
+				D1A000000000000000000012 /* BotWidgetSnapshot.swift in Sources */,
 				27E646C4882847C344822646 /* RoomAttachmentUpload.swift in Sources */,
 				A60DDB7E60DD910F3A7A5148 /* ConnectionLog.swift in Sources */,
 				6E811015562079F5EF3A593E /* RoomScheduleQueue.swift in Sources */,
@@ -2615,6 +2637,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1A000000000000000000017 /* BotWidgetTests.swift in Sources */,
 				AA83C5AD66A2AA2CBDDD2C27 /* RoomAttachmentUploadTests.swift in Sources */,
 				6D6A0F1539A2573026DAC86F /* BotPasswordInputTests.swift in Sources */,
 				56FA49A771157AFD5A884E0A /* ConnectionLogTests.swift in Sources */,
@@ -2791,6 +2814,9 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1A000000000000000000015 /* BotWidgetIntent.swift in Sources */,
+				D1A000000000000000000013 /* BotWidgetSnapshot.swift in Sources */,
+				D1A000000000000000000011 /* BotWidget.swift in Sources */,
 				A04500000000000000000004 /* AgentRunActivityAttributes.swift in Sources */,
 				A04500000000000000000005 /* HermesDeepLink.swift in Sources */,
 				A04500000000000000000006 /* AgentRunLiveActivityWidget.swift in Sources */,
@@ -3117,6 +3143,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = HermesLiveActivityWidget/Resources/HermesLiveActivityWidget.entitlements;
 				CURRENT_PROJECT_VERSION = "$(APP_BUILD)";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HermesLiveActivityWidget/Resources/Info.plist;
@@ -3145,6 +3172,7 @@ D9F39CA6ECA626E0AF9185D3 /* RoomAttachmentPicker.swift */,
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = HermesLiveActivityWidget/Resources/HermesLiveActivityWidget.entitlements;
 				CURRENT_PROJECT_VERSION = "$(APP_BUILD)";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HermesLiveActivityWidget/Resources/Info.plist;
