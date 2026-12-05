@@ -77,6 +77,10 @@ import Observation
     @ObservationIgnored private var hasRecentLog = false
     @ObservationIgnored private var wire: (any BotTransport)?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
+    /// Host events arrive on the same socket the polls use. Waiting for the next tick
+    /// made a room read as dead chat, so an event schedules a read within a tenth of a
+    /// second and the timer stays only as a safety net.
+    @ObservationIgnored private var eventReadTask: Task<Void, Never>?
     @ObservationIgnored private var capabilities = BotRoomCapabilities(.null)
     @ObservationIgnored private var lastAuthority: BotJSON?
     @ObservationIgnored private let makeWire: @MainActor (BotConnection) -> any BotTransport
@@ -106,6 +110,7 @@ import Observation
     /// history and stops: the reader signs in with the record it was built from, so it
     /// never sends that password again (#884).
     func open(owner: UUID? = nil, preservingLoadedHistory: Bool = false) async {
+        let openedAt = Date()
         viewOwner = owner
         suspend()
         if preservingLoadedHistory && !log.events.isEmpty {
@@ -131,6 +136,7 @@ import Observation
             guard let self, self.wire === client else { return }
             self.fail(error, client)
         }
+        client.onEvent = { [weak self] _ in self?.noteHostEvent() }
         do {
             await historyRemoval?.value
             let cached = try? await cache.roomHistory(key)
@@ -165,6 +171,17 @@ import Observation
             if try observeAuthority(pages.last, client) { _ = try await readState(client) }
             try check(client)
             link = .live; didOpen = true; hasRecentLog = true
+            HermexLogger.shared.log(
+                type: "perf", durationMs: Date().timeIntervalSince(openedAt) * 1000, screen: "BotRoom",
+                message: "room open",
+                extras: [
+                    "events": events.count,
+                    "pages": pages.count,
+                    "cursor": initial.cursor,
+                    "cached": cached != nil,
+                    "earlier": initial.earlierBoundary,
+                ]
+            )
             saveRecentTranscript()
             pollTask = Task { [weak self] in
                 while let self, self.wire === client, !Task.isCancelled {
@@ -176,18 +193,51 @@ import Observation
         } catch { fail(error, client) }
     }
 
+    /// Coalesces a burst of host events into a single read.
+    private func noteHostEvent() {
+        guard link == .live, wire != nil else { return }
+        eventReadTask?.cancel()
+        eventReadTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            await self?.poll()
+        }
+    }
+
     /// Independently callable for scripted tests; the timer only schedules reads.
     func poll() async {
         guard let client = wire, link == .live else { return }
+        let polledAt = Date()
         do {
             let latest = try await readState(client)
-            guard latest > log.cursor else { return }
+            guard latest > log.cursor else {
+                // Cheap proof the socket is alive; only slow reads are worth an event.
+                let ms = Date().timeIntervalSince(polledAt) * 1000
+                if ms > 800 {
+                    HermexLogger.shared.log(type: "perf", durationMs: ms, screen: "BotRoom",
+                                            message: "poll idle slow",
+                                            extras: ["cursor": log.cursor, "latest": latest, "link": String(describing: link)])
+                }
+                return
+            }
             let pages = try await readPages(client, since: log.cursor)
             try check(client)
             for page in pages { log.apply(page) }
             publishLog()
+            HermexLogger.shared.log(
+                type: "perf", durationMs: Date().timeIntervalSince(polledAt) * 1000, screen: "BotRoom",
+                message: "poll apply",
+                extras: ["pages": pages.count, "events": events.count,
+                         "from": log.cursor, "latest": latest, "interval": "\(status.interval)"]
+            )
             if try observeAuthority(pages.last, client) { _ = try await readState(client) }
-        } catch { fail(error, client) }
+        } catch {
+            HermexLogger.shared.log(
+                type: "error", durationMs: Date().timeIntervalSince(polledAt) * 1000, screen: "BotRoom",
+                message: "poll failed", extras: ["error": String(describing: error)]
+            )
+            fail(error, client)
+        }
     }
 
     func loadEarlier() async {
@@ -218,6 +268,7 @@ import Observation
         commandID = nil; busy = false; sending = nil; dispatched = false; renaming = false
         let old = wire; wire = nil
         pollTask?.cancel(); pollTask = nil
+        eventReadTask?.cancel(); eventReadTask = nil
         old?.onDisconnect = nil; old?.onEvent = nil
         old?.close(); loadingEarlier = false; link = .idle
     }

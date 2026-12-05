@@ -288,3 +288,28 @@ extension Notification.Name {
     /// а не раздел. Отправляется из `ContentView`, слушается списком сессий.
     static let hermesOpenLauncherTarget = Notification.Name("hermes.openLauncherTarget")
 }
+
+/// Тап по плитке может прийти раньше, чем список сессий подпишется на уведомление
+/// (холодный старт: ссылка обрабатывается на первом рендере, `onReceive` — позже).
+/// `NotificationCenter` не буферизует, поэтому цель сначала кладётся сюда, а
+/// уведомление только будит того, кто уже на экране. Владелец забирает её один раз.
+@MainActor
+final class LauncherTargetInbox {
+    static let shared = LauncherTargetInbox()
+    private(set) var pending: HermesDeepLink.LauncherOpenTarget?
+
+    func put(_ target: HermesDeepLink.LauncherOpenTarget) {
+        pending = target
+        NotificationCenter.default.post(
+            name: .hermesOpenLauncherTarget,
+            object: nil,
+            userInfo: ["kind": target.kind, "id": target.objectID]
+        )
+    }
+
+    /// Забрать цель; второй раз она не откроется.
+    func take() -> HermesDeepLink.LauncherOpenTarget? {
+        defer { pending = nil }
+        return pending
+    }
+}

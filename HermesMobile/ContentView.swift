@@ -121,10 +121,13 @@ struct ContentView: View {
         // Плитка виджета: открыть конкретный объект, а не раздел. Раньше все
         // плитки вели в список, то есть виджет экономил ноль действий.
         if let target = HermesDeepLink.launcherOpenTarget(from: url) {
-            NotificationCenter.default.post(
-                name: .hermesOpenLauncherTarget,
-                object: nil,
-                userInfo: ["kind": target.kind, "id": target.objectID]
+            // Через буфер: при холодном старте уведомление пришло бы в пустоту.
+            LauncherTargetInbox.shared.put(target)
+            HermexLogger.shared.log(
+                type: "deeplink",
+                screen: "widget",
+                message: "launcher-open \(target.kind)",
+                extras: ["objectID": target.objectID]
             )
             return
         }

@@ -784,15 +784,34 @@ struct SessionListView: View {
 
     /// Единственный маршрут «плитка → объект». Им пользуются и панель в приложении,
     /// и тап по плитке виджета: два разных пути разошлись бы в поведении.
+    /// Цель, которую ещё нельзя открыть: сессии не загрузились. Ждёт загрузки.
+    @State private var pendingLauncherChatID: String?
+
+    /// Забрать цель из буфера ровно один раз (уведомление либо появление).
+    private func consumePendingLauncherTarget() {
+        guard let target = LauncherTargetInbox.shared.take(),
+              let kind = LauncherObjectKind(rawValue: target.kind)
+        else { return }
+        HermexLogger.shared.log(
+            type: "deeplink",
+            screen: "launcher",
+            message: "target-consumed \(target.kind)",
+            extras: ["objectID": target.objectID]
+        )
+        openLauncherTarget(kind: kind, objectID: target.objectID)
+    }
+
     private func openLauncherTarget(kind: LauncherObjectKind, objectID: String) {
         switch kind {
         case .chat:
             guard let session = viewModel.sessions.first(where: { $0.sessionId == objectID }) else {
-                // The chat is not in the loaded list (deleted, or under another
-                // profile). Leaving the owner where they are is honest; opening a
-                // guess would not be.
+                // Список может быть ещё не загружен (холодный старт из виджета).
+                // Держим цель до прихода сессий; если её нет и тогда — чат удалён
+                // или лежит под другим профилем, гадать не будем.
+                pendingLauncherChatID = objectID
                 return
             }
+            pendingLauncherChatID = nil
             // No tab switch here: the launcher is drawn on the Chats root, so the
             // section is already `.chats`. Switching would fire the dock's
             // `onChange`, which clears the destination we are about to set.
@@ -958,12 +977,16 @@ struct SessionListView: View {
             navigationState.select(tab: tab)
         }
         // Тап по плитке виджета: открыть именно этот объект.
-        .onReceive(NotificationCenter.default.publisher(for: .hermesOpenLauncherTarget)) { note in
-            guard let rawKind = note.userInfo?["kind"] as? String,
-                  let kind = LauncherObjectKind(rawValue: rawKind),
-                  let objectID = note.userInfo?["id"] as? String
-            else { return }
-            openLauncherTarget(kind: kind, objectID: objectID)
+        .onReceive(NotificationCenter.default.publisher(for: .hermesOpenLauncherTarget)) { _ in
+            consumePendingLauncherTarget()
+        }
+        // Холодный старт: уведомление могло уйти до подписки — забираем остаток.
+        .onAppear { consumePendingLauncherTarget() }
+        .onChange(of: viewModel.sessions.count) { _, _ in
+            guard let pendingID = pendingLauncherChatID else { return }
+            guard viewModel.sessions.contains(where: { $0.sessionId == pendingID }) else { return }
+            pendingLauncherChatID = nil
+            openLauncherTarget(kind: .chat, objectID: pendingID)
         }
         .background {
             // Встряхивание телефона — вход и выход из режима правки панели.

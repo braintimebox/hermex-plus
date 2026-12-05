@@ -162,6 +162,16 @@ final class HermexLogger {
 
     /// The app's short version string, attached to every event so a freeze or
     /// stutter can always be attributed to the exact build it came from.
+    /// Число расширений, реально лежащих в бандле.
+    ///
+    /// Нужно для честной диагностики установки: версия и build у сборки с
+    /// виджетом и без него совпадают, поэтому отличить их можно только так.
+    static func installedExtensionCount() -> Int {
+        let plugins = Bundle.main.bundleURL.appendingPathComponent("PlugIns")
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: plugins.path)) ?? []
+        return names.filter { $0.hasSuffix(".appex") }.count
+    }
+
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
     }
@@ -218,6 +228,10 @@ final class HermexLogger {
                 "monoMs": ProcessInfo.processInfo.systemUptime * 1000,
                 "message": message,
                 "appVersion": appVersion,
+                // Сколько расширений реально установлено в бандле. Версия и build
+                // у сборки с виджетом и без него одинаковые, поэтому по логам
+                // иначе не отличить, какой файл встал на устройство.
+                "extensions": HermexLogger.installedExtensionCount(),
                 "sessionId": sessionId,
                 "correlationId": correlationId,
                 "seqNo": seqNo,

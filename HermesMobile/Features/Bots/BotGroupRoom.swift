@@ -124,7 +124,7 @@ struct BotRoomStatus: Equatable {
         stoppable = max(0, value["counts"]["queued"].integer ?? 0) + max(0, value["counts"]["running"].integer ?? 0)
         actions = (value["pending_actions"].list ?? []).map(BotRoomAction.init)
     }
-    var interval: Duration { working || blocked || stopping > 0 ? .seconds(2) : .seconds(10) }
+    var interval: Duration { working || blocked || stopping > 0 ? .seconds(1) : .seconds(3) }
 }
 
 struct BotRoomEvent: Identifiable, Equatable {
