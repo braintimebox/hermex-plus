@@ -282,3 +282,9 @@ enum AgentRunTapTarget {
     }
 
 }
+
+extension Notification.Name {
+    /// Тап по плитке виджета: несёт `kind` и `id`, чтобы приложение открыло объект,
+    /// а не раздел. Отправляется из `ContentView`, слушается списком сессий.
+    static let hermesOpenLauncherTarget = Notification.Name("hermes.openLauncherTarget")
+}
