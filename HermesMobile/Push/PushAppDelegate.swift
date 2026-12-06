@@ -22,7 +22,38 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         // Set before launch finishes, or the tap that cold-started the app is lost.
         UNUserNotificationCenter.current().delegate = self
         MainActor.assumeIsolated { PushRegistrar.shared?.refreshOnLaunch() }
+        requestNotificationAuthorizationIfNeeded()
         return true
+    }
+
+    /// Спрашивает разрешение на уведомления, если система его ещё не спрашивала.
+    ///
+    /// Диагностика показала `authorizationStatus = notDetermined` спустя месяцы
+    /// работы: диалог не показывался ни разу, поэтому уведомления приложения не
+    /// приходили вообще — ни напоминания, ни ответы. Молчание выглядело как
+    /// «сломано», хотя разрешение просто не запрашивали.
+    ///
+    /// Спрашиваем только при `notDetermined`: повторный вызов ничего не меняет,
+    /// а после отказа система диалог всё равно не покажет.
+    private func requestNotificationAuthorizationIfNeeded() {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .notDetermined else { return }
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
+                HermexLogger.shared.log(
+                    type: "event",
+                    screen: "push",
+                    message: "notification authorization",
+                    extras: [
+                        "granted": granted,
+                        "error": error?.localizedDescription ?? "",
+                    ]
+                )
+                Task { @MainActor in
+                    await DiagnosticsSnapshot.capture(trigger: "notifications-requested")
+                }
+            }
+        }
     }
 
     /// SwiftUI still builds the scene and its window; the extra delegate adds the app lock's

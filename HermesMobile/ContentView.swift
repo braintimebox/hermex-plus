@@ -263,6 +263,10 @@ struct ContentView: View {
     /// two transports are indistinguishable from the outside, and "sharing
     /// degraded" has no evidence attached to it.
     private func logSharedImportSource(_ source: ShareDeliverySource) {
+        // «Нет транспорта» — это отсутствие шары, а не событие. Раньше строка
+        // писалась при каждой активации приложения: 173 записи за два дня, и
+        // настоящие шары в этом тонули. Логируем только фактическую доставку.
+        guard source != .unavailable else { return }
         HermexLogger.shared.log(
             type: "event",
             screen: "ShareImport",
