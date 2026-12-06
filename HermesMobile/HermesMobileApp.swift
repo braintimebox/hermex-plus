@@ -95,6 +95,9 @@ struct HermesMobileApp: App {
         // Канал диагностики для cellular: DVT там недоступен, устройство
         // забирает команду само и отвечает телеметрией.
         DiagPull.start()
+        // Термика, память, падения яркости и сбои сети: без записи эти
+        // состояния неотличимы от «показалось».
+        SystemPressureTelemetry.start()
         MainThreadWatchdog.shared.start()
         FrameTimeMonitor.shared.start()
         // iOS 27: subscribe to the diagnostics Apple builds for this process —

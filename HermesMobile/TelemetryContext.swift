@@ -354,3 +354,103 @@ enum NetworkProbe {
         return "none"
     }
 }
+
+/// Давление системы: термика, память, падения яркости и сбои сети.
+///
+/// Зачем: автояркость и адаптивный режим у владельца выключены, но яркость
+/// всё равно может упасть «сама» — и тогда это либо тепловой троттлинг, либо
+/// дефект iOS. Без записи момента падения отличить одно от другого нельзя,
+/// а память и интуиция здесь не доказательство.
+///
+/// Событие эмитится только при изменении: спам в телеметрии дороже пользы.
+enum SystemPressureTelemetry {
+    private static var started = false
+    private static var lastBrightness: CGFloat?
+    private static var lastThermal = ProcessInfo.processInfo.thermalState
+    private static var consecutiveFailures = 0
+    private static var lastFailureReason = ""
+
+    static func start() {
+        guard !started else { return }
+        started = true
+        lastBrightness = UIScreen.main.brightness
+        lastThermal = ProcessInfo.processInfo.thermalState
+
+        NotificationCenter.default.addObserver(
+            forName: UIScreen.brightnessDidChangeNotification, object: nil, queue: .main
+        ) { _ in
+            let now = UIScreen.main.brightness
+            let before = lastBrightness ?? now
+            lastBrightness = now
+            // Падение, а не любое изменение: рост яркости — это человек крутит
+            // ползунок, падение на 5% и больше без касания — событие.
+            if before - now >= 0.05 {
+                emit(trigger: "brightness", brightnessBefore: Double(before), brightnessAfter: Double(now))
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main
+        ) { _ in
+            let state = ProcessInfo.processInfo.thermalState
+            guard state != lastThermal else { return }
+            lastThermal = state
+            emit(trigger: "thermal")
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
+        ) { _ in
+            emit(trigger: "memory", memoryWarning: true)
+        }
+    }
+
+    /// Вызывается логгером при каждом исходе отправки: три сбоя подряд — уже
+    /// деградация канала, а не случайность.
+    static func noteNetworkSuccess() {
+        consecutiveFailures = 0
+        lastFailureReason = ""
+    }
+
+    static func noteNetworkFailure(reason: String) {
+        consecutiveFailures += 1
+        lastFailureReason = reason
+        guard consecutiveFailures == 3 else { return }
+        emit(trigger: "network")
+    }
+
+    private static func emit(
+        trigger: String,
+        brightnessBefore: Double? = nil,
+        brightnessAfter: Double? = nil,
+        memoryWarning: Bool = false
+    ) {
+        let thermal = ProcessInfo.processInfo.thermalState
+        HermexLogger.shared.log(
+            type: "system.pressure",
+            screen: "device",
+            message: trigger,
+            extras: [
+                "trigger": trigger,
+                "thermal": thermalName(thermal),
+                "memoryWarning": memoryWarning,
+                "brightnessBefore": brightnessBefore ?? -1,
+                "brightnessAfter": brightnessAfter ?? -1,
+                "network": NetworkProbe.current(),
+                "failedRequestsConsecutive": consecutiveFailures,
+                "lastFailureReason": lastFailureReason,
+                "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
+            ]
+        )
+    }
+
+    private static func thermalName(_ state: ProcessInfo.ThermalState) -> String {
+        switch state {
+        case .nominal: return "nominal"
+        case .fair: return "fair"
+        case .serious: return "serious"
+        case .critical: return "critical"
+        @unknown default: return "unknown"
+        }
+    }
+}

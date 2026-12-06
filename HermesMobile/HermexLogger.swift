@@ -331,6 +331,13 @@ final class HermexLogger {
             guard let self else { return }
             let outcome = Self.classify(data: data, response: response,
                                         error: error, batchCount: events.count)
+            // Три сбоя подряд — уже деградация канала, а не случайность.
+            switch outcome {
+            case .confirmed: SystemPressureTelemetry.noteNetworkSuccess()
+            case .retryable: SystemPressureTelemetry.noteNetworkFailure(reason: "retryable")
+            case .permanent(let reason): SystemPressureTelemetry.noteNetworkFailure(reason: "permanent:\(reason)")
+            case .batchTooLarge: break
+            }
             self.queue.async {
                 self.handle(outcome, orderedKeys: orderedKeys,
                             batchCount: events.count, baseURL: baseURL)
