@@ -124,6 +124,7 @@ struct SessionListView: View {
         openNextSharedImport: @escaping () -> Void = {},
         pendingDeepLinkedSessionID: Binding<String?> = .constant(nil),
         requestedNewChat: Binding<NewChatRequest?> = .constant(nil),
+        pendingSectionRequest: Binding<String?> = .constant(nil),
         draftStore: ChatDraftStore? = nil
     ) {
         self.authManager = authManager
