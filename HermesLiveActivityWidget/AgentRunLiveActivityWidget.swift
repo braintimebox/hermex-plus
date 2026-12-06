@@ -653,7 +653,7 @@ private struct LauncherTapLink<Content: View>: View {
     }
 
     var body: some View {
-        Button(intent: OpenURLIntent(url: destination)) {
+        Button(intent: OpenURLIntent(destination)) {
             content
         }
         .buttonStyle(.plain)
