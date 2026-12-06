@@ -302,10 +302,25 @@ final class LauncherStore {
     // MARK: - Persistence
 
     private func load() {
-        guard let data = defaults.data(forKey: storageKey) else { return }
+        guard let data = defaults.data(forKey: storageKey) else {
+            // Silent here meant "layout empty" and "layout lost" looked identical
+            // from the outside: the widget drew an empty grid and tapping it
+            // opened the app, which read as "the widget does not work".
+            HermexLogger.shared.log(
+                type: "launcher.store", screen: "launcher",
+                message: "no stored layout",
+                extras: ["key": storageKey, "bytes": 0, "items": 0]
+            )
+            return
+        }
         guard let decoded = try? JSONDecoder().decode([LauncherItem].self, from: data) else {
             // A corrupt blob must not wipe the panel silently — start empty and
             // let the owner re-add, but keep the old bytes for inspection.
+            HermexLogger.shared.log(
+                type: "launcher.store", screen: "launcher",
+                message: "stored layout undecodable",
+                extras: ["key": storageKey, "bytes": data.count, "items": 0]
+            )
             return
         }
         // Drop out-of-range and duplicate slots so a hand-edited blob can never
@@ -315,11 +330,26 @@ final class LauncherStore {
             .filter { (0..<Self.capacity).contains($0.slot) }
             .sorted { $0.slot < $1.slot }
             .filter { seen.insert($0.slot).inserted }
+        HermexLogger.shared.log(
+            type: "launcher.store", screen: "launcher",
+            message: "layout loaded",
+            extras: [
+                "key": storageKey,
+                "bytes": data.count,
+                "items": items.count,
+                "dropped": decoded.count - items.count,
+            ]
+        )
     }
 
     private func save() {
         guard let data = try? JSONEncoder().encode(items) else { return }
         defaults.set(data, forKey: storageKey)
+        HermexLogger.shared.log(
+            type: "launcher.store", screen: "launcher",
+            message: "layout saved",
+            extras: ["key": storageKey, "bytes": data.count, "items": items.count]
+        )
         publishWidgetSnapshot()
     }
 
