@@ -22,16 +22,20 @@ Checks
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+# PREFLIGHT_ROOT exists so the checker itself can be tested against a fixture tree.
+ROOT = Path(os.environ.get("PREFLIGHT_ROOT") or Path(__file__).resolve().parents[1])
 
 TARGETS: dict[str, dict] = {
     "app": {"paths": ["HermesMobile"], "required": []},
     "widget": {
-        "paths": ["HermesLiveActivityWidget"],
+        # The widget target compiles LauncherSnapshot.swift too (shared with the app),
+        # which is exactly where .21's duplicate declaration hid.
+        "paths": ["HermesLiveActivityWidget", "HermesMobile/Widgets/LauncherSnapshot.swift"],
         "required": [
             "LauncherConfigurationIntent",
             "LauncherConfigProvider",
