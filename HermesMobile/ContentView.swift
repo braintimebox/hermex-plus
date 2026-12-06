@@ -9,6 +9,13 @@ struct ContentView: View {
     @State private var hasWaitingSharedImport = false
     @State private var hasRoutedSharedImport = false
     @State private var pendingDeepLinkedSessionID: String?
+    /// Раздел, который просит ссылка (виджет или Safari).
+    ///
+    /// Раньше запрос забирал только `SessionListView` — экран, которого может не
+    /// быть в иерархии в момент прихода ссылки. Уведомление уходило в пустоту, и
+    /// переход срабатывал «через раз». Теперь подписка живёт на уровне, который
+    /// существует всегда, а список лишь применяет запрос.
+    @State private var pendingSectionRequest: String?
     @State private var pendingNewChatRequest: NewChatRequest?
     @State private var didCheckInitialPendingShare = false
     @State private var intentRouter = AppIntentRouter.shared
@@ -62,6 +69,16 @@ struct ContentView: View {
                 // paths own notifications while the app is alive.
                 Task { await reconcileOrphanedLiveActivities(notifiesOnCompletion: false) }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .hermesOpenSection)) { note in
+                pendingSectionRequest = (note.userInfo?["tab"] as? String)
+                    ?? DeepLinkInbox.shared.peekSection()
+            }
+            .onAppear {
+                // Ссылка могла прийти до появления этой ветки вью.
+                if pendingSectionRequest == nil {
+                    pendingSectionRequest = DeepLinkInbox.shared.peekSection()
+                }
+            }
     }
 
     private func deliverScheduledRoomMessages() async {
@@ -94,7 +111,8 @@ struct ContentView: View {
                 hasWaitingSharedImport: hasWaitingSharedImport,
                 openNextSharedImport: openNextSharedImport,
                 pendingDeepLinkedSessionID: $pendingDeepLinkedSessionID,
-                requestedNewChat: $pendingNewChatRequest
+                requestedNewChat: $pendingNewChatRequest,
+                pendingSectionRequest: $pendingSectionRequest
             )
             // Switching the active server keeps us in `.loggedIn`, so without a
             // per-server identity SwiftUI would reuse the same SessionListView (and

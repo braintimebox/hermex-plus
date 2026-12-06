@@ -16,6 +16,9 @@ struct SessionListView: View {
     private let openNextSharedImport: () -> Void
     @Binding private var pendingDeepLinkedSessionID: String?
     @Binding private var requestedNewChat: NewChatRequest?
+    /// Запрос раздела, поднятый в `ContentView`: применяется, даже если ссылка
+    /// пришла, пока список не был смонтирован.
+    @Binding private var pendingSectionRequest: String?
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
@@ -132,6 +135,7 @@ struct SessionListView: View {
         self.draftStore = draftStore ?? .shared
         _pendingDeepLinkedSessionID = pendingDeepLinkedSessionID
         _requestedNewChat = requestedNewChat
+        _pendingSectionRequest = pendingSectionRequest
         _viewModel = State(initialValue: SessionListViewModel(server: server))
         _navigationState = State(
             initialValue: SessionNavigationState(
@@ -799,6 +803,7 @@ struct SessionListView: View {
             screen: "launcher",
             message: "section-apply \(name) from=\(navigationState.selectedTab.rawValue)"
         )
+        pendingSectionRequest = nil
         navigationState.select(tab: tab)
         // `onChange` в теле мог ещё не быть установлен на момент холодного старта:
         // применяем состояние экрана руками, а не надеемся на реакцию.
@@ -1010,6 +1015,10 @@ struct SessionListView: View {
         }
         .listStyle(.plain)
         .onReceive(NotificationCenter.default.publisher(for: .hermesOpenSection)) { _ in
+            consumePendingSection()
+        }
+        // Запрос, поднятый в родителе: срабатывает и после повторного монтирования.
+        .onChange(of: pendingSectionRequest) { _, _ in
             consumePendingSection()
         }
         // Тап по плитке виджета: открыть именно этот объект.
