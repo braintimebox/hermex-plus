@@ -127,6 +127,11 @@ jobs:
           retention-days: 14
 
       - name: Attach to a release
+        # Прогон 47645288069 провисел здесь час: `gh release create` с файлом
+        # ушёл в ретрай после ответа BlobNotFound, хотя релиз и ассет уже были
+        # созданы. Поэтому создание релиза и загрузка файла разведены, а шаг
+        # ограничен по времени — зависший релизный шаг не должен держать джоб.
+        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -134,8 +139,16 @@ jobs:
           tag="unsigned-${{ steps.version.outputs.VER }}-${{ steps.version.outputs.BUILD }}"
           notes="Unsigned build ${{ steps.version.outputs.VER }} (${{ steps.version.outputs.BUILD }}) from ${GITHUB_SHA}. Sign it with Feather / SideStore / AltStore."
           if gh release view "${tag}" > /dev/null 2>&1; then
-            gh release upload "${tag}" "${IPA_NAME}" --clobber
+            echo "release ${tag} already exists"
           else
-            gh release create "${tag}" "${IPA_NAME}" --title "Unsigned ${{ steps.version.outputs.VER }} (${{ steps.version.outputs.BUILD }})" --notes "${notes}"
+            gh release create "${tag}" --title "Unsigned ${{ steps.version.outputs.VER }} (${{ steps.version.outputs.BUILD }})" --notes "${notes}"
           fi
+          # Ассет мог приехать в прошлой попытке: загружаем только если его нет.
+          present=$(gh release view "${tag}" --json assets --jq ".assets[] | select(.name == \"${IPA_NAME}\") | .name" | head -1 || true)
+          if [ -n "${present}" ]; then
+            echo "asset ${IPA_NAME} already uploaded"
+          else
+            gh release upload "${tag}" "${IPA_NAME}" --clobber
+          fi
+          gh release view "${tag}" --json assets --jq ".assets[] | select(.name == \"${IPA_NAME}\") | \"\(.name) \(.size) bytes state=\(.state)\""
           echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${IPA_NAME}" >> "$GITHUB_STEP_SUMMARY"
