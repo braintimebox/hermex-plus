@@ -287,7 +287,6 @@ extension LauncherSnapshot.Slot {
 import AppIntents
 
 /// Объект в системном выборе виджета.
-@available(iOS 17.0, *)
 struct LauncherSlotEntity: AppEntity, Hashable {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Launcher tile"
     static let defaultQuery = LauncherSlotQuery()
@@ -302,7 +301,6 @@ struct LauncherSlotEntity: AppEntity, Hashable {
     }
 }
 
-@available(iOS 17.0, *)
 struct LauncherSlotQuery: EntityQuery {
     /// Всё, что можно открыть: каталог приложения плюс уже занятые плитки.
     ///
@@ -350,7 +348,6 @@ struct LauncherSlotQuery: EntityQuery {
 /// интерактивным элементом. Поэтому пустая ячейка — кнопка с этим интентом:
 /// она гасит тап и ничего не делает. Без него «плюс» на пустом месте запускал
 /// приложение, хотя открывать было нечего.
-@available(iOS 17.0, *)
 struct LauncherEmptyTileIntent: AppIntent {
     static let title: LocalizedStringResource = "Empty launcher tile"
     static let description = IntentDescription("An unassigned tile has nothing to open.")

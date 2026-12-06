@@ -733,21 +733,38 @@ private struct LauncherWidgetRow: View {
 /// Один параметр-массив, как у виджета ботов, а не двенадцать отдельных: система
 /// сама ограничивает длину по семейству (`size`), и список не превращается в
 /// простыню. Пустой параметр означает «как в приложении».
-@available(iOS 17.0, *)
 struct LauncherConfigurationIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Launcher tiles"
     static let description = IntentDescription("Choose what each tile opens.")
     static let isDiscoverable = false
 
+    /// Квадрат настраивается одним объектом, остальные семейства — списком.
+    /// Та же форма, что у виджета ботов: с ней системный выбор гарантированно
+    /// строит экран и не уходит в бесконечную загрузку.
+    @Parameter(title: "Tile")
+    var tile: LauncherSlotEntity?
+
     @Parameter(title: "Tiles", size: [.systemSmall: 4, .systemMedium: 8, .systemLarge: 12])
     var tiles: [LauncherSlotEntity]?
 
     static var parameterSummary: some ParameterSummary {
-        Summary { \.$tiles }
+        When(widgetFamily: .equalTo, .systemSmall) {
+            Summary { \.$tile }
+        } otherwise: {
+            Summary { \.$tiles }
+        }
     }
 
     init() {}
-    init(tiles: [LauncherSlotEntity]?) { self.tiles = tiles }
+    init(tile: LauncherSlotEntity? = nil, tiles: [LauncherSlotEntity]? = nil) {
+        self.tile = tile
+        self.tiles = tiles
+    }
+
+    /// Выбор владельца в порядке слотов, без пустых мест.
+    var selected: [LauncherSlotEntity] {
+        ([tile].compactMap { $0 } + (tiles ?? []))
+    }
 }
 
 /// Сколько ячеек у семейства: 2 × 2, 4 × 2 и 4 × 3.
@@ -764,12 +781,11 @@ private func launcherColumns(_ family: WidgetFamily) -> Int {
 }
 
 /// Итоговая раскладка: выбор из настроек поверх раскладки приложения.
-@available(iOS 17.0, *)
 private func resolvedSlots(_ configuration: LauncherConfigurationIntent,
                            family: WidgetFamily) -> [LauncherSnapshot.Slot?] {
     let capacity = launcherCapacity(family)
     var result = Array(LauncherSnapshot.read().slots.prefix(capacity))
-    let chosen = Array((configuration.tiles ?? []).prefix(capacity))
+    let chosen = Array(configuration.selected.prefix(capacity))
     for (index, entity) in chosen.enumerated() where index < result.count {
         result[index] = LauncherSnapshot.Slot(
             catalogEntry: LauncherCatalog.Entry(id: entity.id, title: entity.title)
@@ -864,29 +880,26 @@ struct LauncherFullWidget: Widget {
     }
 }
 
-/// Сетка лаунчера в стиле виджета ботов: круглый значок и подпись под ним.
+/// Сетка лаунчера — геометрия и типографика взяты у виджета ботов:
+/// `Grid` с шагом 4 по горизонтали, значок 58 pt, подпись `caption` в одну строку,
+/// без внутренних отступов. Прежний вариант с padding 10 и значком 32 выглядел
+/// мельче оригинала.
 private struct LauncherWidgetView: View {
     let slots: [LauncherSnapshot.Slot?]
     let family: WidgetFamily
 
     private var columns: Int { launcherColumns(family) }
-    private var face: CGFloat {
-        switch family {
-        case .systemSmall: 40
-        case .systemMedium: 32
-        default: 30
-        }
-    }
+    private var face: CGFloat { family == .systemSmall ? 44 : 58 }
     private var rows: Int { max(1, slots.count / columns) }
 
     var body: some View {
-        Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+        Grid(horizontalSpacing: 4, verticalSpacing: 0) {
             ForEach(0..<rows, id: \.self) { row in
                 GridRow {
                     ForEach(0..<columns, id: \.self) { column in
                         let index = row * columns + column
                         if index < slots.count, let slot = slots[index] {
-                            LauncherTileCell(slot: slot, face: face, family: family)
+                            LauncherTileCell(slot: slot, face: face)
                         } else {
                             LauncherEmptyCell(face: face)
                         }
@@ -895,39 +908,37 @@ private struct LauncherWidgetView: View {
                 .frame(maxHeight: .infinity)
             }
         }
-        .padding(family == .systemSmall ? 8 : 10)
-        .containerBackground(.background, for: .widget)
+        .padding(family == .systemSmall ? 6 : 4)
     }
 }
 
 private struct LauncherTileCell: View {
     let slot: LauncherSnapshot.Slot
     let face: CGFloat
-    let family: WidgetFamily
 
     var body: some View {
         LauncherTapLink(destination: LauncherWidgetLink.url(for: slot)) {
             VStack(spacing: 6) {
                 ZStack {
                     Circle()
-                        .fill((LauncherWidgetPalette.color(slot.tint) ?? Color.accentColor).opacity(0.18))
-                        .frame(width: face * 1.7, height: face * 1.7)
+                        .fill((LauncherWidgetPalette.color(slot.tint) ?? Color.accentColor).opacity(0.16))
                     Image(systemName: slot.systemImage)
-                        .font(.system(size: face * 0.62, weight: .medium))
+                        .font(.system(size: face * 0.46, weight: .medium))
                         .foregroundStyle(LauncherWidgetPalette.color(slot.tint) ?? Color.accentColor)
                 }
+                .frame(width: face, height: face)
                 Text(slot.title)
-                    .font(family == .systemSmall ? .caption2.weight(.semibold) : .caption.weight(.semibold))
-                    .lineLimit(family == .systemSmall ? 2 : 1)
-                    .minimumScaleFactor(0.75)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .multilineTextAlignment(.center)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity)
         }
     }
 }
 
-/// Пустая ячейка. Кнопка без действия: тап не открывает приложение.
+/// Пустая ячейка: кнопка без действия, чтобы тап не открывал приложение.
 private struct LauncherEmptyCell: View {
     let face: CGFloat
 
@@ -937,18 +948,18 @@ private struct LauncherEmptyCell: View {
                 ZStack {
                     Circle()
                         .strokeBorder(
-                            Color.primary.opacity(0.14),
+                            Color.primary.opacity(0.12),
                             style: StrokeStyle(lineWidth: 1, dash: [3, 3])
                         )
-                        .frame(width: face * 1.7, height: face * 1.7)
                     Image(systemName: "plus")
-                        .font(.system(size: face * 0.5, weight: .light))
+                        .font(.system(size: face * 0.36, weight: .light))
                         .foregroundStyle(.tertiary)
                 }
+                .frame(width: face, height: face)
                 Text(" ")
-                    .font(.caption2)
+                    .font(.caption)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
     }
