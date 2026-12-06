@@ -802,7 +802,7 @@ private struct LauncherConfigProvider: AppIntentTimelineProvider {
 /// 2 × 2 — компактный виджет: четыре ячейки квадратом.
 struct LauncherSmallWidget: Widget {
     var body: some WidgetConfiguration {
-        IntentConfiguration(
+        AppIntentConfiguration(
             kind: "LauncherSmallWidget",
             intent: LauncherConfigurationIntent.self,
             provider: LauncherConfigProvider()
@@ -818,7 +818,7 @@ struct LauncherSmallWidget: Widget {
 /// 4 × 2 — медиум: первая строка раскладки.
 struct LauncherGridWidget: Widget {
     var body: some WidgetConfiguration {
-        IntentConfiguration(
+        AppIntentConfiguration(
             kind: "LauncherGridWidget",
             intent: LauncherConfigurationIntent.self,
             provider: LauncherConfigProvider()
@@ -834,7 +834,7 @@ struct LauncherGridWidget: Widget {
 /// 4 × 3 — полная панель в размере large.
 struct LauncherFullWidget: Widget {
     var body: some WidgetConfiguration {
-        IntentConfiguration(
+        AppIntentConfiguration(
             kind: "LauncherFullWidget",
             intent: LauncherConfigurationIntent.self,
             provider: LauncherConfigProvider()
