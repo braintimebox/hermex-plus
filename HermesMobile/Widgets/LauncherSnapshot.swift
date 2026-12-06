@@ -335,7 +335,8 @@ struct LauncherSlotQuery: EntityQuery {
                 .filter { $0.kind == kind }
                 .map { IntentItem(LauncherSlotEntity(id: $0.id, title: $0.title)) }
             guard !items.isEmpty else { return nil }
-            return IntentItemSection(titles[kind] ?? kind, items: items)
+            let title = LocalizedStringResource(stringLiteral: titles[kind] ?? kind)
+            return IntentItemSection(title, items: items)
         }
         return IntentItemCollection(sections: sections)
     }
