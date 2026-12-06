@@ -627,11 +627,39 @@ private struct LauncherWidgetEmptyTileView: View {
     }
 }
 
+
+/// Обход системного дефекта: `Link`, у которого метка — картинка, теряет адрес,
+/// если виджет включён в accented/desaturated rendering (домашний экран в режиме
+/// тонированных значков, iOS 18–26). Приложение открывается «как будто ссылки не
+/// было», URL не доставляется — ровно то, что мы наблюдали: ноль `url-in` при
+/// работающем Bot-виджете, который ходит через `widgetURL`.
+/// Пустой прямоугольник поверх контента возвращает доставку, не меняя вид плитки.
+private struct LauncherTapLink<Content: View>: View {
+    let destination: URL
+    let content: Content
+
+    init(destination: URL, @ViewBuilder content: () -> Content) {
+        self.destination = destination
+        self.content = content()
+    }
+
+    var body: some View {
+        content.overlay {
+            Link(destination: destination) {
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
 private struct LauncherWidgetTileView: View {
     let slot: LauncherSnapshot.Slot
 
     var body: some View {
-        Link(destination: LauncherWidgetLink.url(for: slot)) {
+        LauncherTapLink(destination: LauncherWidgetLink.url(for: slot)) {
             VStack(spacing: 6) {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: slot.systemImage)
@@ -750,7 +778,7 @@ private struct LauncherSmallWidgetView: View {
         LazyVGrid(columns: columns, spacing: 6) {
             ForEach(0..<4, id: \.self) { index in
                 if index < snapshot.slots.count, let tile = snapshot.slots[index] {
-                    Link(destination: LauncherWidgetLink.url(for: tile)) {
+                    LauncherTapLink(destination: LauncherWidgetLink.url(for: tile)) {
                         VStack(spacing: 3) {
                             Image(systemName: tile.systemImage)
                                 .font(.system(size: 17, weight: .medium))

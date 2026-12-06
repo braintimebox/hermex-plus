@@ -16,4 +16,4 @@ APP_VERSION = 4.5.33
 // within that day. Produced by `python3 scripts/bump-build.py`; two builds of
 // the same APP_VERSION stay distinguishable in the About screen, in the IPA file
 // name and in the GitHub Release title.
-APP_BUILD = 20261206.4
+APP_BUILD = 20261206.5
