@@ -60,6 +60,11 @@ final class HermexLogger {
     private let session: URLSession
     private let serverURLProvider: () -> URL?
 
+    /// Базовый URL приёма телеметрии. Нужен каналу диагностики: на cellular
+    /// DVT недоступен, поэтому «спросить устройство» можно только через тот же
+    /// сервер, которому устройство уже доверяет.
+    var ingestBaseURL: URL? { serverURLProvider() }
+
     /// Ring buffer of recent events, attached to freeze reports for context.
     private var recentEvents: [String] = []
 

@@ -256,3 +256,101 @@ enum AudioRouteTelemetry {
         }
     }
 }
+
+/// Канал диагностики для cellular.
+///
+/// DVT по мобильной сети недоступен по устройству протокола: RemotePairing
+/// объявляется через Bonjour в локальной сети, и полный скан 64 512 портов по
+/// tailnet не нашёл ни одного RSD-слушая. Поэтому запрос идёт в обратную
+/// сторону — устройство само забирает команду с того сервера, которому уже
+/// отправляет телеметрию, и присылает результат обычным событием.
+///
+/// Контракт файла: `<server>/g/diag/diag.json`
+/// `{"id": "любая новая строка", "cmd": "snapshot"}`
+/// Повтор той же `id` игнорируется — команда выполняется ровно один раз.
+enum DiagPull {
+    private static var started = false
+    private static let lastIDKey = "diag.lastCommandID"
+    private static let fileName = "diag.json"
+
+    static func start() {
+        guard !started else { return }
+        started = true
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in poll() }
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in poll() }
+        poll()
+    }
+
+    private static func poll() {
+        guard let base = HermexLogger.shared.ingestBaseURL else { return }
+        // Порт снимается намеренно: телеметрия идёт на :1118 (прокси Hermes), а
+        // файл команды отдаёт обычный HTTPS на 443. С портом запрос попал бы в
+        // приёмник логов и вернул 404 вместо команды.
+        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        components?.port = nil
+        guard let origin = components?.url else { return }
+        let url = origin.appendingPathComponent("g/diag/\(fileName)")
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            guard let data,
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let id = object["id"] as? String,
+                  id != UserDefaults.standard.string(forKey: lastIDKey)
+            else { return }
+            UserDefaults.standard.set(id, forKey: lastIDKey)
+            guard (object["cmd"] as? String ?? "snapshot") == "snapshot" else { return }
+            emitSnapshot(id: id, note: object["request"] as? String)
+        }.resume()
+    }
+
+    private static func emitSnapshot(id: String, note: String?) {
+        let session = AVAudioSession.sharedInstance()
+        let outputs = session.currentRoute.outputs
+        let bundle = Bundle.main
+        HermexLogger.shared.log(
+            type: "diag.result",
+            screen: "device",
+            message: id,
+            extras: [
+                "request": note ?? "",
+                "network": NetworkProbe.current(),
+                "appVersion": bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+                "build": bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
+                "outputs": outputs.map(\.portType.rawValue).joined(separator: "+"),
+                "outputNames": outputs.map(\.portName).joined(separator: "+"),
+                "volume": session.outputVolume,
+                "category": session.category.rawValue,
+                "battery": Int((UIDevice.current.batteryLevel * 100).rounded()),
+                "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
+            ]
+        )
+    }
+}
+
+/// Тип активного канала — синхронно, без ожидания первого апдейта `NWPathMonitor`.
+enum NetworkProbe {
+    static func current() -> String {
+        var addresses: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&addresses) == 0, let first = addresses else { return "unknown" }
+        defer { freeifaddrs(addresses) }
+        var hasWifi = false, hasCell = false
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let entry = cursor {
+            let flags = Int32(entry.pointee.ifa_flags)
+            let up = (flags & IFF_UP) != 0 && (flags & IFF_LOOPBACK) == 0
+            if up, entry.pointee.ifa_addr?.pointee.sa_family == UInt8(AF_INET) {
+                let name = String(cString: entry.pointee.ifa_name)
+                if name == "en0" { hasWifi = true }
+                if name.hasPrefix("pdp_ip") { hasCell = true }
+            }
+            cursor = entry.pointee.ifa_next
+        }
+        if hasCell { return "cellular" }
+        if hasWifi { return "wifi" }
+        return "none"
+    }
+}

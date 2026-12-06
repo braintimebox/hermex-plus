@@ -92,6 +92,9 @@ struct HermesMobileApp: App {
         // подключённых TWS» неотличим от «громкость в нуле» — а DVT на cellular
         // недоступен, спрашивать устройство больше нечем.
         AudioRouteTelemetry.start()
+        // Канал диагностики для cellular: DVT там недоступен, устройство
+        // забирает команду само и отвечает телеметрией.
+        DiagPull.start()
         MainThreadWatchdog.shared.start()
         FrameTimeMonitor.shared.start()
         // iOS 27: subscribe to the diagnostics Apple builds for this process —
