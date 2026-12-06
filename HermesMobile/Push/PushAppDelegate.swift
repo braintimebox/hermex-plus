@@ -59,6 +59,13 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         let userInfo = notification.request.content.userInfo
+        // Точка «система показала»: без неё цепочку «поставлено → показано →
+        // открыто» не собрать, и «пришло без звука» остаётся словами.
+        DiagnosticsSnapshot.logNotification(
+            "presented",
+            request: notification.request,
+            extras: ["source": userInfo["source"] as? String ?? "unknown"]
+        )
         Task { @MainActor in
             completionHandler(PushPresence.presentation(
                 userInfo: userInfo, viewer: PushPresence.shared.viewer, pairings: Self.configuredPairings() ?? [:]))
@@ -78,6 +85,7 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
             return
         }
         let userInfo = response.notification.request.content.userInfo
+        DiagnosticsSnapshot.logNotification("opened", request: response.notification.request)
         // The system does not promise a thread here, so hop rather than assume.
         Task { @MainActor in
             let activeServer = ServerRegistry.shared.activeServerID.flatMap(URL.init(string:))

@@ -696,6 +696,16 @@ struct UserNotificationResponseCompletionScheduler: ResponseCompletionNotificati
             trigger: nil
         )
 
+        // Что именно поставлено и когда сработает — до фактической постановки,
+        // иначе при отказе системы в логе не останется ничего.
+        DiagnosticsSnapshot.logNotification(
+            "scheduled",
+            request: notificationRequest,
+            extras: [
+                "title": ResponseCompletionNotificationRequest.title,
+                "hasSession": request.sessionID?.isEmpty == false,
+            ]
+        )
         await withCheckedContinuation { continuation in
             UNUserNotificationCenter.current().add(notificationRequest) { _ in
                 continuation.resume()

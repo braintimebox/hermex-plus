@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import UserNotifications
 import Network
 import AVFAudio
 
@@ -442,6 +443,120 @@ enum SystemPressureTelemetry {
                 "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
             ]
         )
+    }
+
+    private static func thermalName(_ state: ProcessInfo.ThermalState) -> String {
+        switch state {
+        case .nominal: return "nominal"
+        case .fair: return "fair"
+        case .serious: return "serious"
+        case .critical: return "critical"
+        @unknown default: return "unknown"
+        }
+    }
+}
+
+/// Снимок состояния устройства, привязанный к событию.
+///
+/// Зачем это существует. Молчащий звонок или будильник нельзя доказать задним
+/// числом: iOS не отдаёт приложению ни громкость звонка, ни положение
+/// переключателя «Бесшумный режим», а без записи того, что было включено в
+/// момент события, остаётся память — то есть не доказательство. Поэтому каждое
+/// значимое событие получает `snapshotId`, а сам снимок пишется отдельным
+/// событием `diag.snapshot`.
+///
+/// Всё, что здесь читается, — только чтение: `UNNotificationSettings`,
+/// `AVAudioSession.currentRoute`, `ProcessInfo`. Ни один вызов не меняет
+/// настройки, не запрашивает разрешения и не влияет на поведение приложения.
+enum DiagnosticsSnapshot {
+    /// Идентификатор последнего снимка. События ссылаются на него, чтобы лог
+    /// можно было разрезать по состояниям, а не гадать, «что тогда было».
+    private(set) static var currentID: String = "-"
+
+    @MainActor
+    static func capture(trigger: String) async {
+        let id = UUID().uuidString.prefix(8).description
+        currentID = id
+
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        let pending = await center.pendingNotificationRequests()
+        let session = AVAudioSession.sharedInstance()
+        let outputs = session.currentRoute.outputs
+            .map { "\($0.portType.rawValue):\($0.portName)" }
+            .joined(separator: ",")
+
+        HermexLogger.shared.log(
+            type: "diag.snapshot",
+            screen: "device",
+            message: trigger,
+            extras: [
+                "snapshotId": id,
+                "trigger": trigger,
+                "notifAuth": name(settings.authorizationStatus),
+                "notifSound": name(settings.soundSetting),
+                "notifAlert": name(settings.alertSetting),
+                "notifBadge": name(settings.badgeSetting),
+                "notifLockScreen": name(settings.lockScreenSetting),
+                "notifCenter": name(settings.notificationCenterSetting),
+                "notifCritical": name(settings.criticalAlertSetting),
+                "notifAnnounce": name(settings.announcementSetting),
+                "notifPreview": settings.showPreviewsSetting.rawValue,
+                "notifScheduled": pending.count,
+                "audioCategory": session.category.rawValue,
+                "audioMode": session.mode.rawValue,
+                "outputs": outputs,
+                "volume": session.outputVolume,
+                "battery": UIDevice.current.batteryLevel,
+                "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
+                "thermal": thermalName(ProcessInfo.processInfo.thermalState),
+                "network": NetworkProbe.current(),
+            ]
+        )
+    }
+
+    /// Запись о судьбе уведомления: поставлено, показано, открыто.
+    ///
+    /// Без этих трёх точек цепочка «поставлено → система показала → человек
+    /// увидел» недоказуема, и «пришло без звука» остаётся словами.
+    static func logNotification(
+        _ phase: String,
+        request: UNNotificationRequest,
+        extras: [String: Any] = [:]
+    ) {
+        var fields: [String: Any] = [
+            "phase": phase,
+            "notificationId": request.identifier,
+            "sound": request.content.sound == nil ? "none" : "set",
+            "snapshotId": currentID,
+        ]
+        fields.merge(extras) { _, new in new }
+        HermexLogger.shared.log(
+            type: "notification",
+            screen: "push",
+            message: phase,
+            extras: fields
+        )
+    }
+
+    private static func name(_ status: UNAuthorizationStatus) -> String {
+        switch status {
+        case .notDetermined: return "notDetermined"
+        case .denied: return "denied"
+        case .authorized: return "authorized"
+        case .provisional: return "provisional"
+        case .ephemeral: return "ephemeral"
+        @unknown default: return "unknown"
+        }
+    }
+
+    private static func name(_ setting: UNNotificationSetting) -> String {
+        switch setting {
+        case .notSupported: return "notSupported"
+        case .disabled: return "disabled"
+        case .enabled: return "enabled"
+        @unknown default: return "unknown"
+        }
     }
 
     private static func thermalName(_ state: ProcessInfo.ThermalState) -> String {

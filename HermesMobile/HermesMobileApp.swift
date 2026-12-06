@@ -95,6 +95,10 @@ struct HermesMobileApp: App {
         // Канал диагностики для cellular: DVT там недоступен, устройство
         // забирает команду само и отвечает телеметрией.
         DiagPull.start()
+        // Снимок настроек, от которых зависит «молчит или нет»: звук
+        // уведомлений, маршрут вывода, термика, память. Только чтение —
+        // ничего не меняет, но даёт доказательство вместо памяти.
+        Task { @MainActor in await DiagnosticsSnapshot.capture(trigger: "launch") }
         // Термика, память, падения яркости и сбои сети: без записи эти
         // состояния неотличимы от «показалось».
         SystemPressureTelemetry.start()
@@ -155,8 +159,10 @@ struct HermesMobileApp: App {
             switch newPhase {
             case .active:
                 HermexLogger.shared.log(type: "event", message: "scene active")
+                Task { @MainActor in await DiagnosticsSnapshot.capture(trigger: "foreground") }
             case .background:
                 HermexLogger.shared.log(type: "event", message: "scene background")
+                Task { @MainActor in await DiagnosticsSnapshot.capture(trigger: "background") }
                 BGTask.scheduleNext()
             case .inactive:
                 break
