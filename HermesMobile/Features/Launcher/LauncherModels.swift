@@ -200,6 +200,10 @@ final class LauncherStore {
         storageKey = "launcher.items.\(host)"
         items = []
         load()
+        // Публикуем при каждом запуске, а не только при изменении раскладки:
+        // иначе виджет остаётся пустым, пока владелец не тронет плитки, и
+        // «снапшот не пишется» неотличимо от «раскладка не менялась».
+        publishWidgetSnapshot()
     }
 
     // MARK: - Queries
