@@ -330,7 +330,7 @@ struct LauncherSlotQuery: EntityQuery {
         let entries = allEntries()
         // Три секции вместо одного длинного списка: так выбор читается сразу.
         let titles = ["bot": "Bots", "group": "Groups", "chat": "Chats"]
-        let sections: [IntentItemSection<LauncherSlotEntity>] = ["bot", "group", "chat"].compactMap { kind in
+        let sections: [IntentItemSection<LauncherSlotEntity>] = ["bot", "group", "chat"].compactMap { (kind: String) -> IntentItemSection<LauncherSlotEntity>? in
             let items = entries
                 .filter { $0.kind == kind }
                 .map { IntentItem(LauncherSlotEntity(id: $0.id, title: $0.title)) }
