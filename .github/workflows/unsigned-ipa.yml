@@ -45,7 +45,8 @@ jobs:
         id: version
         run: |
           set -euo pipefail
-          echo "VER=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+          VER=$(cat VERSION)
+          echo "VER=$VER" >> "$GITHUB_OUTPUT"
           BUILD=$(grep -E '^APP_BUILD[[:space:]]*=' Config/Version.xcconfig | head -1 | cut -d= -f2 | tr -d ' "')
           PRODUCT=$(grep -E '^APP_PRODUCT_NAME[[:space:]]*=' Config/Identity.xcconfig | head -1 | cut -d= -f2 | tr -d ' "' )
           echo "BUILD=$BUILD" >> "$GITHUB_OUTPUT"

@@ -560,7 +560,8 @@ jobs:
         # Hermex4-<ver>.ipa instead of borrowing the stable line's name. Both
         # values come from the single source of truth in Config/.
         run: |
-          echo "VER=$(cat VERSION)" >> $GITHUB_OUTPUT
+          VER=$(cat VERSION)
+          echo "VER=$VER" >> $GITHUB_OUTPUT
           BUILD=$(grep -E '^APP_BUILD[[:space:]]*=' Config/Version.xcconfig | head -1 | cut -d= -f2 | tr -d ' "')
           if [ -z "$BUILD" ]; then
             echo "APP_BUILD missing from Config/Version.xcconfig" >&2
@@ -781,7 +782,8 @@ jobs:
         # Hermex4-<ver>.ipa instead of borrowing the stable line's name. Both
         # values come from the single source of truth in Config/.
         run: |
-          echo "VER=$(cat VERSION)" >> $GITHUB_OUTPUT
+          VER=$(cat VERSION)
+          echo "VER=$VER" >> $GITHUB_OUTPUT
           BUILD=$(grep -E '^APP_BUILD[[:space:]]*=' Config/Version.xcconfig | head -1 | cut -d= -f2 | tr -d ' "')
           if [ -z "$BUILD" ]; then
             echo "APP_BUILD missing from Config/Version.xcconfig" >&2
