@@ -646,8 +646,20 @@ private struct LauncherTapLink<Content: View>: View {
     }
 
     var body: some View {
-        Link(destination: destination) {
-            content
+        // Прозрачный Link ПОВЕРХ контента, а не вокруг него.
+        //
+        // В тонированном (accented) режиме домашнего экрана iOS 18–26 `Link`,
+        // у которого метка — картинка, теряет адрес: приложение открывается, а
+        // URL не приходит. Пустая фигура в overlay возвращает доставку, не
+        // меняя внешний вид плитки. Ранее это уже проверялось на этом виджете;
+        // при переходе на OpenURLIntent обход был снят зря.
+        content.overlay {
+            Link(destination: destination) {
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 }
