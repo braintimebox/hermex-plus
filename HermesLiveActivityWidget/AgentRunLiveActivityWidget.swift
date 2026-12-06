@@ -614,17 +614,25 @@ private enum LauncherWidgetPalette {
 /// как сетка 12 ячеек, а не как вырезанная дырка.
 private struct LauncherWidgetEmptyTileView: View {
     var body: some View {
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .strokeBorder(
-                Color.primary.opacity(0.14),
-                style: StrokeStyle(lineWidth: 1, dash: [4, 4])
-            )
-            .frame(height: 86)
-            .overlay(
-                Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .light))
-                    .foregroundStyle(.tertiary)
-            )
+        // Кнопка с интентом, а не просто вид.
+        //
+        // Система открывает приложение при тапе по виджету, если тап не
+        // перехвачен интерактивным элементом. Раньше «плюс» запускал Hermes,
+        // хотя открывать было нечего; теперь тап гасится здесь.
+        Button(intent: LauncherEmptyTileIntent()) {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(
+                    Color.primary.opacity(0.14),
+                    style: StrokeStyle(lineWidth: 1, dash: [4, 4])
+                )
+                .frame(height: 86)
+                .overlay(
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .light))
+                        .foregroundStyle(.tertiary)
+                )
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -720,11 +728,86 @@ private struct LauncherWidgetRow: View {
     }
 }
 
-/// 2 × 2 — компактный виджет: четыре раздела квадратом.
+/// Настройка плиток в системном «Edit Widget».
+///
+/// Двенадцать параметров, по одному на ячейку: так система показывает выбор
+/// ровно там, где его ждёт владелец, и раскладка не обязана совпадать с той,
+/// что лежит в приложении. Незаполненный параметр означает «как в приложении» —
+/// это сохраняет совместимость с уже настроенными виджетами.
+@available(iOS 17.0, *)
+struct LauncherConfigurationIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Launcher tiles"
+    static let description = IntentDescription(
+        "Choose what each tile opens. Empty tiles keep the layout from the app."
+    )
+
+    @Parameter(title: "Slot 1") var slot1: LauncherSlotEntity?
+    @Parameter(title: "Slot 2") var slot2: LauncherSlotEntity?
+    @Parameter(title: "Slot 3") var slot3: LauncherSlotEntity?
+    @Parameter(title: "Slot 4") var slot4: LauncherSlotEntity?
+    @Parameter(title: "Slot 5") var slot5: LauncherSlotEntity?
+    @Parameter(title: "Slot 6") var slot6: LauncherSlotEntity?
+    @Parameter(title: "Slot 7") var slot7: LauncherSlotEntity?
+    @Parameter(title: "Slot 8") var slot8: LauncherSlotEntity?
+    @Parameter(title: "Slot 9") var slot9: LauncherSlotEntity?
+    @Parameter(title: "Slot 10") var slot10: LauncherSlotEntity?
+    @Parameter(title: "Slot 11") var slot11: LauncherSlotEntity?
+    @Parameter(title: "Slot 12") var slot12: LauncherSlotEntity?
+
+    var entities: [LauncherSlotEntity?] {
+        [slot1, slot2, slot3, slot4, slot5, slot6,
+         slot7, slot8, slot9, slot10, slot11, slot12]
+    }
+}
+
+/// Итоговая раскладка: сначала выбор из системных настроек, затем — из приложения.
+@available(iOS 17.0, *)
+private func resolvedSlots(_ configuration: LauncherConfigurationIntent) -> [LauncherSnapshot.Slot?] {
+    let base = LauncherSnapshot.read()
+    let configured = configuration.entities
+    return (0..<LauncherSnapshot.slotCount).map { index in
+        if index < configured.count, let entity = configured[index] {
+            return LauncherSnapshot.Slot(
+                catalogEntry: LauncherCatalog.Entry(id: entity.id, title: entity.title)
+            )
+        }
+        return base.slots[index]
+    }
+}
+
+private struct LauncherConfigEntry: TimelineEntry {
+    let date: Date
+    let slots: [LauncherSnapshot.Slot?]
+}
+
+private struct LauncherConfigProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> LauncherConfigEntry {
+        LauncherConfigEntry(date: Date(), slots: LauncherSnapshot.read().slots)
+    }
+
+    func snapshot(for configuration: LauncherConfigurationIntent, in context: Context) async -> LauncherConfigEntry {
+        LauncherConfigEntry(date: Date(), slots: resolvedSlots(configuration))
+    }
+
+    func timeline(for configuration: LauncherConfigurationIntent, in context: Context) async -> Timeline<LauncherConfigEntry> {
+        // Содержимое приходит из раскладки, а не из времени: страховочная
+        // перезагрузка дешевле, чем устаревший рабочий стол после ошибки записи.
+        Timeline(
+            entries: [LauncherConfigEntry(date: Date(), slots: resolvedSlots(configuration))],
+            policy: .after(Date().addingTimeInterval(15 * 60))
+        )
+    }
+}
+
+/// 2 × 2 — компактный виджет: четыре ячейки квадратом.
 struct LauncherSmallWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LauncherSmallWidget", provider: LauncherTimelineProvider(rowCount: 1)) { _ in
-            LauncherSmallWidgetView()
+        IntentConfiguration(
+            kind: "LauncherSmallWidget",
+            intent: LauncherConfigurationIntent.self,
+            provider: LauncherConfigProvider()
+        ) { entry in
+            LauncherSmallWidgetView(slots: entry.slots)
         }
         .configurationDisplayName("Launcher 2 × 2")
         .description("Four tiles of your launcher, in a square.")
@@ -732,11 +815,15 @@ struct LauncherSmallWidget: Widget {
     }
 }
 
-/// 4 × 2 — меню плюс «New chat».
+/// 4 × 2 — медиум: первая строка раскладки.
 struct LauncherGridWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LauncherGridWidget", provider: LauncherTimelineProvider(rowCount: 1)) { _ in
-            LauncherWidgetView(rowCount: 1)
+        IntentConfiguration(
+            kind: "LauncherGridWidget",
+            intent: LauncherConfigurationIntent.self,
+            provider: LauncherConfigProvider()
+        ) { entry in
+            LauncherWidgetView(rowCount: 1, slots: entry.slots)
         }
         .configurationDisplayName("Launcher 4 × 1")
         .description("The first row of your launcher.")
@@ -747,8 +834,12 @@ struct LauncherGridWidget: Widget {
 /// 4 × 3 — полная панель в размере large.
 struct LauncherFullWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LauncherFullWidget", provider: LauncherTimelineProvider(rowCount: 3)) { _ in
-            LauncherWidgetView(rowCount: 3)
+        IntentConfiguration(
+            kind: "LauncherFullWidget",
+            intent: LauncherConfigurationIntent.self,
+            provider: LauncherConfigProvider()
+        ) { entry in
+            LauncherWidgetView(rowCount: 3, slots: entry.slots)
         }
         .configurationDisplayName("Launcher 4 × 3")
         .description("All twelve tiles of your launcher.")
@@ -756,60 +847,25 @@ struct LauncherFullWidget: Widget {
     }
 }
 
-private struct LauncherTimelineProvider: TimelineProvider {
-    let rowCount: Int
-
-    func placeholder(in context: Context) -> LauncherEntry { LauncherEntry(date: Date()) }
-    func getSnapshot(in context: Context, completion: @escaping (LauncherEntry) -> Void) {
-        completion(LauncherEntry(date: Date()))
-    }
-    func getTimeline(in context: Context, completion: @escaping (Timeline<LauncherEntry>) -> Void) {
-        // Содержимое НЕ статично: оно приходит из раскладки приложения. Файл
-        // меняется — приложение зовёт reloadTimelines, но страховка на случай
-        // пропущенного вызова дешевле, чем устаревший рабочий стол.
-        completion(Timeline(entries: [LauncherEntry(date: Date())], policy: .after(Date().addingTimeInterval(15 * 60))))
-    }
-}
-
-private struct LauncherEntry: TimelineEntry {
-    let date: Date
-}
-
-/// Квадратный виджет: две колонки, две строки — первые четыре ячейки раскладки.
+/// Квадратный виджет: две колонки, две строки.
+///
+/// Геометрия задаётся контейнером, а не фиксированными высотами: на 2 × 2 места
+/// меньше, и прежняя сетка с расчётом на 86 pt обрезала подписи.
 private struct LauncherSmallWidgetView: View {
-    private let columns = [
-        GridItem(.flexible(), spacing: 6),
-        GridItem(.flexible(), spacing: 6),
-    ]
+    let slots: [LauncherSnapshot.Slot?]
 
     var body: some View {
-        let snapshot = LauncherSnapshot.read()
-        LazyVGrid(columns: columns, spacing: 6) {
-            ForEach(0..<4, id: \.self) { index in
-                if index < snapshot.slots.count, let tile = snapshot.slots[index] {
-                    LauncherTapLink(destination: LauncherWidgetLink.url(for: tile)) {
-                        VStack(spacing: 3) {
-                            Image(systemName: tile.systemImage)
-                                .font(.system(size: 17, weight: .medium))
-                            Text(tile.title)
-                                .font(.system(size: 9))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
+        VStack(spacing: 6) {
+            ForEach(0..<2, id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(0..<2, id: \.self) { column in
+                        let index = row * 2 + column
+                        if index < slots.count, let slot = slots[index] {
+                            LauncherSmallTileView(slot: slot)
+                        } else {
+                            LauncherSmallEmptyTileView()
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
-                } else {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(
-                            Color.primary.opacity(0.14),
-                            style: StrokeStyle(lineWidth: 1, dash: [3, 3])
-                        )
-                        .overlay(
-                            Image(systemName: "plus")
-                                .font(.system(size: 13, weight: .light))
-                                .foregroundStyle(.tertiary)
-                        )
                 }
             }
         }
@@ -818,17 +874,58 @@ private struct LauncherSmallWidgetView: View {
     }
 }
 
-private struct LauncherWidgetView: View {
-    let rowCount: Int
+private struct LauncherSmallTileView: View {
+    let slot: LauncherSnapshot.Slot
 
     var body: some View {
-        // Раскладку задаёт приложение: виджет её только отражает.
-        let snapshot = LauncherSnapshot.read()
+        LauncherTapLink(destination: LauncherWidgetLink.url(for: slot)) {
+            VStack(spacing: 3) {
+                Image(systemName: slot.systemImage)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(LauncherWidgetPalette.color(slot.tint) ?? Color.primary)
+                Text(slot.title)
+                    .font(.system(size: 9, weight: .regular))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.75)
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+}
+
+/// Пустая ячейка 2 × 2. Кнопка без действия: тап не открывает приложение.
+private struct LauncherSmallEmptyTileView: View {
+    var body: some View {
+        Button(intent: LauncherEmptyTileIntent()) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(
+                    Color.primary.opacity(0.14),
+                    style: StrokeStyle(lineWidth: 1, dash: [3, 3])
+                )
+                .overlay(
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .light))
+                        .foregroundStyle(.tertiary)
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct LauncherWidgetView: View {
+    let rowCount: Int
+    let slots: [LauncherSnapshot.Slot?]
+
+    var body: some View {
         VStack(spacing: 8) {
             ForEach(0..<rowCount, id: \.self) { row in
                 let start = row * LauncherSnapshot.columns
-                let end = min(start + LauncherSnapshot.columns, snapshot.slots.count)
-                LauncherWidgetRow(slots: Array(snapshot.slots[start..<end]))
+                let end = min(start + LauncherSnapshot.columns, slots.count)
+                LauncherWidgetRow(slots: Array(slots[start..<end]))
             }
         }
         .padding(10)

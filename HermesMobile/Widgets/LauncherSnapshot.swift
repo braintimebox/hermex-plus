@@ -222,3 +222,119 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
         }
     }
 }
+
+// MARK: - Catalogue for the system picker
+
+/// Объекты, которые можно положить в плитку, в том виде, в каком их видит
+/// системный выбор («Edit Widget»).
+///
+/// Приложение пишет каталог в App Group, расширение читает его в `EntityQuery`.
+/// Без каталога системный список был бы пустым: расширение не умеет ходить на
+/// сервер и не знает ни одного бота или чата.
+struct LauncherCatalog: Codable, Equatable, Sendable {
+    struct Entry: Codable, Equatable, Sendable, Identifiable {
+        /// `bot:<id>`, `chat:<id>` — тот же вид, что у `LauncherSnapshot.Slot.id`.
+        var id: String
+        var title: String
+
+        var kind: String { String(id.split(separator: ":", maxSplits: 1).first ?? "") }
+    }
+
+    static let fileName = "launcher-catalog.json"
+    /// Каталог — подсказка, а не состояние: 400 записей по короткому имени
+    /// укладываются в этот предел с запасом.
+    static let byteLimit = 64 * 1024
+
+    var entries: [Entry]
+
+    static func fileURL(in bundle: Bundle = .main) -> URL? {
+        LauncherSnapshot.containerURL(in: bundle)?.appendingPathComponent(fileName, isDirectory: false)
+    }
+
+    static func read(in bundle: Bundle = .main) -> LauncherCatalog {
+        guard let url = fileURL(in: bundle),
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(LauncherCatalog.self, from: data)
+        else { return LauncherCatalog(entries: []) }
+        return decoded
+    }
+
+    @discardableResult
+    func write(in bundle: Bundle = .main) -> Bool {
+        guard let data = try? JSONEncoder().encode(self), data.count <= Self.byteLimit,
+              let url = Self.fileURL(in: bundle)
+        else { return false }
+        do { try data.write(to: url, options: .atomic); return true } catch { return false }
+    }
+}
+
+extension LauncherSnapshot.Slot {
+    /// Плитка из выбранного в системном списке объекта.
+    init(catalogEntry entry: LauncherCatalog.Entry) {
+        let kind = entry.kind
+        let image: String
+        let section: String
+        switch kind {
+        case "bot": image = "cpu"; section = "bots"
+        case "group": image = "person.3"; section = "groups"
+        default: image = "bubble.left.and.bubble.right"; section = "chats"
+        }
+        self.init(id: entry.id, title: entry.title, systemImage: image, section: section)
+    }
+}
+
+#if canImport(AppIntents)
+import AppIntents
+
+/// Объект в системном выборе виджета.
+@available(iOS 17.0, *)
+struct LauncherSlotEntity: AppEntity, Hashable {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Launcher tile"
+    static let defaultQuery = LauncherSlotQuery()
+
+    /// Совпадает с `LauncherSnapshot.Slot.id`, поэтому выбранное значение можно
+    /// положить в раскладку без пересчёта.
+    var id: String
+    var title: String
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(title)")
+    }
+}
+
+@available(iOS 17.0, *)
+struct LauncherSlotQuery: EntityQuery {
+    func entities(for identifiers: [String]) async throws -> [LauncherSlotEntity] {
+        let catalog = LauncherCatalog.read()
+        let known = Dictionary(uniqueKeysWithValues: catalog.entries.map { ($0.id, $0) })
+        return identifiers.compactMap { id in
+            known[id].map { LauncherSlotEntity(id: $0.id, title: $0.title) }
+        }
+    }
+
+    func suggestedEntities() async throws -> [LauncherSlotEntity] {
+        LauncherCatalog.read().entries.map {
+            LauncherSlotEntity(id: $0.id, title: $0.title)
+        }
+    }
+
+    func defaultResult() async -> LauncherSlotEntity? { nil }
+}
+
+/// Тап по незанятой ячейке.
+///
+/// Система открывает приложение при тапе по виджету, если тап не перехвачен
+/// интерактивным элементом. Поэтому пустая ячейка — кнопка с этим интентом:
+/// она гасит тап и ничего не делает. Без него «плюс» на пустом месте запускал
+/// приложение, хотя открывать было нечего.
+@available(iOS 17.0, *)
+struct LauncherEmptyTileIntent: AppIntent {
+    static let title: LocalizedStringResource = "Empty launcher tile"
+    static let description = IntentDescription("An unassigned tile has nothing to open.")
+    static let isDiscoverable = false
+
+    func perform() async throws -> some IntentResult {
+        .result()
+    }
+}
+#endif

@@ -47,8 +47,13 @@ struct LauncherAddSheet: View {
                 }
             }
             .task {
+                // Каталог нужен системному выбору виджета («Edit Widget»): без
+                // него список в настройках пуст, потому что расширение не умеет
+                // ходить на сервер.
+                publishCatalog()
                 guard kind != .chat else { return }
                 await loadInboxIfNeeded()
+                publishCatalog()
             }
             .onChange(of: kind) { _, newValue in
                 guard newValue != .chat else { return }
@@ -152,6 +157,27 @@ struct LauncherAddSheet: View {
         await created.open()
         isLoadingBots = false
         botLoadFailed = created.errorMessage != nil && created.profiles.isEmpty && created.rooms.isEmpty
+        publishCatalog()
+    }
+
+    /// Складывает всё, что можно открыть, в App Group для системного выбора.
+    private func publishCatalog() {
+        var entries: [LauncherCatalog.Entry] = []
+        for session in sessions {
+            guard let id = session.sessionId, !id.isEmpty else { continue }
+            let title = (session.title?.isEmpty == false ? session.title! : "Untitled chat")
+            entries.append(LauncherCatalog.Entry(id: "chat:\(id)", title: title))
+        }
+        if let inbox {
+            for profile in inbox.profiles {
+                entries.append(LauncherCatalog.Entry(id: "bot:\(profile.id)", title: profile.name))
+            }
+            for room in inbox.rooms {
+                entries.append(LauncherCatalog.Entry(id: "group:\(room.id)", title: room.name))
+            }
+        }
+        guard !entries.isEmpty else { return }
+        _ = LauncherCatalog(entries: entries).write()
     }
 
     // MARK: - Row
