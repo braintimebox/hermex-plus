@@ -304,18 +304,40 @@ struct LauncherSlotEntity: AppEntity, Hashable {
 
 @available(iOS 17.0, *)
 struct LauncherSlotQuery: EntityQuery {
+    /// Всё, что можно открыть: каталог приложения плюс уже занятые плитки.
+    ///
+    /// Второе — страховка. Каталог пишется только после того, как владелец
+    /// открыл экран добавления; если этого ещё не было, системный список был бы
+    /// пустым и после «загрузки» просто исчезал. Занятые плитки известны всегда.
+    private func allEntries() -> [LauncherCatalog.Entry] {
+        var result = LauncherCatalog.read().entries
+        var seen = Set(result.map(\.id))
+        for slot in LauncherSnapshot.read().slots.compactMap({ $0 }) where !seen.contains(slot.id) {
+            seen.insert(slot.id)
+            result.append(LauncherCatalog.Entry(id: slot.id, title: slot.title))
+        }
+        return result
+    }
+
     func entities(for identifiers: [String]) async throws -> [LauncherSlotEntity] {
-        let catalog = LauncherCatalog.read()
-        let known = Dictionary(uniqueKeysWithValues: catalog.entries.map { ($0.id, $0) })
+        let known = Dictionary(uniqueKeysWithValues: allEntries().map { ($0.id, $0) })
         return identifiers.compactMap { id in
             known[id].map { LauncherSlotEntity(id: $0.id, title: $0.title) }
         }
     }
 
-    func suggestedEntities() async throws -> [LauncherSlotEntity] {
-        LauncherCatalog.read().entries.map {
-            LauncherSlotEntity(id: $0.id, title: $0.title)
+    func suggestedEntities() async throws -> IntentItemCollection<LauncherSlotEntity> {
+        let entries = allEntries()
+        // Три секции вместо одного длинного списка: так выбор читается сразу.
+        let titles = ["bot": "Bots", "group": "Groups", "chat": "Chats"]
+        let sections: [IntentItemSection<LauncherSlotEntity>] = ["bot", "group", "chat"].compactMap { kind in
+            let items = entries
+                .filter { $0.kind == kind }
+                .map { IntentItem(LauncherSlotEntity(id: $0.id, title: $0.title)) }
+            guard !items.isEmpty else { return nil }
+            return IntentItemSection(titles[kind] ?? kind, items: items)
         }
+        return IntentItemCollection(sections: sections)
     }
 
     func defaultResult() async -> LauncherSlotEntity? { nil }
