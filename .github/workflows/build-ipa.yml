@@ -675,30 +675,36 @@ jobs:
             echo "### Extensions in ${ipa}"
           } >> "${GITHUB_STEP_SUMMARY}"
 
-          mapfile -t appexes < <(find "${app}/PlugIns" -maxdepth 1 -name '*.appex' -type d 2>/dev/null || true)
-          if [[ ${#appexes[@]} -eq 0 ]]; then
+          # No mapfile here: the macOS runners ship bash 3.2, where mapfile does
+          # not exist (the first attempt died with `mapfile: command not found`).
+          # Process substitution is available in 3.2, and the loop stays in the
+          # current shell so `exit 1` still fails the step.
+          found=0
+          while IFS= read -r appex; do
+            [[ -n "${appex}" ]] || continue
+            found=$((found + 1))
+            name=$(basename "${appex}")
+            point=$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "${appex}/Info.plist" 2>/dev/null || echo "<none>")
+            binary="${appex}/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${appex}/Info.plist")"
+            if [[ ! -f "${binary}" ]]; then
+              echo "::error::${name} has no executable at ${binary}"
+              exit 1
+            fi
+            if [[ ! -d "${appex}/_CodeSignature" ]]; then
+              echo "::error::${name} is not signed — iOS will refuse to load it."
+              exit 1
+            fi
+            if ! codesign --verify --strict "${appex}" 2>/dev/null; then
+              echo "::error::${name} signature does not verify."
+              exit 1
+            fi
+            echo "- \`${name}\` — ${point}, $(du -sh "$appex" | cut -f1), signed"
+            echo "- \`${name}\` — ${point}" >> "${GITHUB_STEP_SUMMARY}"
+          done < <(find "${app}/PlugIns" -maxdepth 1 -name '*.appex' -type d 2>/dev/null || true)
+
+          if [[ ${found} -eq 0 ]]; then
             echo "::warning::No .appex in the IPA — the widget cannot install from this build."
             echo "- No .appex found (widget not packaged)." >> "${GITHUB_STEP_SUMMARY}"
-          else
-            for appex in "${appexes[@]}"; do
-              name=$(basename "${appex}")
-              point=$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "${appex}/Info.plist" 2>/dev/null || echo "<none>")
-              binary="${appex}/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${appex}/Info.plist")"
-              if [[ ! -f "${binary}" ]]; then
-                echo "::error::${name} has no executable at ${binary}"
-                exit 1
-              fi
-              if [[ ! -d "${appex}/_CodeSignature" ]]; then
-                echo "::error::${name} is not signed — iOS will refuse to load it."
-                exit 1
-              fi
-              if ! codesign --verify --strict "${appex}" 2>/dev/null; then
-                echo "::error::${name} signature does not verify."
-                exit 1
-              fi
-              echo "- \`${name}\` — ${point}, $(du -sh "${appex}" | cut -f1), signed"
-              echo "- \`${name}\` — ${point}" >> "${GITHUB_STEP_SUMMARY}"
-            done
           fi
 
           echo "" >> "${GITHUB_STEP_SUMMARY}"
