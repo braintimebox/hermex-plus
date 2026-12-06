@@ -82,7 +82,12 @@ jobs:
               by_sha.setdefault(run["head_sha"], []).append(run)
 
           for run in runs:
-              if run["status"] != "queued":
+              # GitHub reports a run that has no runner yet as "pending" (the CLI
+              # prints the same word), and a run waiting on its concurrency group
+              # as "waiting". Filtering only "queued" — the value the docs imply —
+              # misses both, which is exactly what the first live test did: the
+              # scanner saw an empty list while a run had been pending 19 minutes.
+              if run["status"] not in ("queued", "pending", "waiting"):
                   continue
               created = parse(run["created_at"])
               waited = now - created
