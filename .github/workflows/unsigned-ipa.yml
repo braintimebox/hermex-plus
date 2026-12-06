@@ -46,9 +46,33 @@ jobs:
       SCHEME: HermesMobile
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history: mtime restoration below needs the commit dates, otherwise
+          # every source file looks modified on every run.
+          fetch-depth: 0
+
+      - name: Restore source mtimes
+        # llbuild decides "changed" by comparing mtime and inode. Checkout stamps
+        # every file with the current time, so without this step the archive can
+        # never be incremental, no matter what the cache contains.
+        uses: chetan/git-restore-mtime-action@v2
 
       - name: Show Xcode version
         run: xcodebuild -version
+
+      - name: Restore DerivedData
+        # actions/cache is write-once: a key that already hit is never re-saved,
+        # which froze the objects at the first run's state. A per-run key plus a
+        # prefix restore-key means every run restores the newest objects and saves
+        # its own, so the next archive is incremental instead of merely "cached".
+        id: dd-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: build/DerivedData
+          key: dd-${{ runner.os }}-${{ hashFiles('HermesMobile.xcodeproj/project.pbxproj', '**/Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            dd-${{ runner.os }}-${{ hashFiles('HermesMobile.xcodeproj/project.pbxproj', '**/Package.resolved') }}-
+            dd-${{ runner.os }}-
 
       - name: Read version and identity
         id: version
@@ -74,11 +98,31 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath build/HermexPlus.xcarchive \
             -skipMacroValidation \
+            -derivedDataPath build/DerivedData \
+            IgnoreFileSystemDeviceInodeChanges=YES \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             PROVISIONING_PROFILE_SPECIFIER="" \
             -showBuildTimingSummary
+
+      - name: Trim DerivedData
+        # Only the object files matter for the next incremental build; module caches
+        # and logs are regenerable bulk that would eat the repository cache budget.
+        run: |
+          set -euo pipefail
+          dd=build/DerivedData
+          [ -d "$dd" ] || exit 0
+          rm -rf "$dd/ModuleCache.noindex" "$dd/Index.noindex" "$dd/Logs" \
+                 "$dd/Build/Products" "$dd/SourcePackages/checkouts" || true
+          echo "DerivedData: $(du -sh "$dd" | cut -f1)"
+
+      - name: Save DerivedData
+        uses: actions/cache/save@v4
+        with:
+          path: build/DerivedData
+          key: dd-${{ runner.os }}-${{ hashFiles('HermesMobile.xcodeproj/project.pbxproj', '**/Package.resolved') }}-${{ github.sha }}
 
       - name: Package IPA
         run: |
