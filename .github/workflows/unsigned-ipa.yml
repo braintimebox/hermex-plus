@@ -1,0 +1,140 @@
+# Unsigned IPA — эксперимент «пусть подписывает установщик».
+#
+# Зачем отдельный workflow: доказано (README Apollo-Reborn, iOS 26+), что Feather
+# не выставляет code-signing flag главного бинарника у вложенного .appex, и
+# расширение умирает при запуске. Наш IPA подписан development-сертификатом,
+# поэтому Feather работает с уже подписанными вложенными бандлами. Telegram Plus
+# отдаёт IPA **неподписанным** (артефакт `TelegramPlus-<ver>-unsigned`, README:
+# «Resulting .ipa is unsigned; sideload it with SideStore / AltStore / Feather») —
+# и его расширения под Feather работают.
+#
+# Этот workflow воспроизводит ту же схему для Hermex Plus: архив без подписи,
+# без сертификатов и без профилей. Ставить только через подписывающий установщик
+# (Feather / SideStore / AltStore) — iOS не примет неподписанный бандл.
+#
+# Это не релизный путь. Релизы идут через build-ipa.yml с подписью; здесь —
+# артефакт для проверки гипотезы «unsigned IPA + Feather = живой виджет».
+
+name: Unsigned IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: unsigned-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Archive without signing
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
+    timeout-minutes: 45
+    env:
+      PROJECT_PATH: HermesMobile.xcodeproj
+      SCHEME: HermesMobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Read version and identity
+        id: version
+        run: |
+          set -euo pipefail
+          echo "VER=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+          BUILD=$(grep -E '^APP_BUILD[[:space:]]*=' Config/Version.xcconfig | head -1 | cut -d= -f2 | tr -d ' "')
+          PRODUCT=$(grep -E '^APP_PRODUCT_NAME[[:space:]]*=' Config/Identity.xcconfig | head -1 | cut -d= -f2 | tr -d ' "' )
+          echo "BUILD=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "PRODUCT=$PRODUCT" >> "$GITHUB_OUTPUT"
+          echo "Unsigned artifact: $PRODUCT-$VER-$BUILD-unsigned.ipa"
+
+      - name: Archive (no code signing)
+        # CODE_SIGNING_ALLOWED=NO is the whole point: xcodebuild must not touch a
+        # certificate, so every nested bundle reaches the device unsigned and the
+        # installer has to sign it from scratch — including each .appex.
+        run: |
+          set -euo pipefail
+          xcodebuild archive \
+            -project "${PROJECT_PATH}" \
+            -scheme "${SCHEME}" \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/HermexPlus.xcarchive \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            -showBuildTimingSummary
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          app="build/HermexPlus.xcarchive/Products/Applications"
+          app_path=$(find "${app}" -maxdepth 1 -name '*.app' -type d | head -1)
+          if [[ -z "${app_path}" ]]; then
+            echo "No .app in the archive" >&2
+            ls -R build | head -40 >&2
+            exit 1
+          fi
+          mkdir Payload
+          cp -R "${app_path}" Payload/
+          name="${{ steps.version.outputs.PRODUCT }}-${{ steps.version.outputs.VER }}-${{ steps.version.outputs.BUILD }}-unsigned.ipa"
+          zip -qry "${name}" Payload
+          rm -rf Payload
+          ls -lh "${name}"
+          echo "IPA_NAME=${name}" >> "$GITHUB_ENV"
+
+      - name: Report what the installer will have to sign
+        # Honest precondition check: with no signing at all, `codesign --verify`
+        # must fail. If it passes, the archive quietly kept a signature and the
+        # experiment proves nothing.
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          unzip -q "${IPA_NAME}" -d "${work}"
+          app=$(find "${work}/Payload" -maxdepth 1 -name '*.app' -type d | head -1)
+          {
+            echo "### Unsigned IPA contents"
+            echo ""
+            echo "| Bundle | Signed? |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for bundle in "${app}" "${app}"/PlugIns/*; do
+            [[ -d "${bundle}" ]] || continue
+            if codesign --verify --strict "${bundle}" 2>/dev/null; then
+              state="signed (unexpected)"
+            else
+              state="unsigned ✓"
+            fi
+            echo "| \`$(basename "${bundle}")\` | ${state} |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          extensions=$(find "${app}/PlugIns" -maxdepth 1 -name '*.appex' -type d | wc -l | tr -d ' ')
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Extensions in bundle: **${extensions}**" >> "$GITHUB_STEP_SUMMARY"
+          echo "> Install with Feather / SideStore / AltStore — iOS rejects an unsigned bundle." >> "$GITHUB_STEP_SUMMARY"
+          rm -rf "${work}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-ipa
+          path: ${{ env.IPA_NAME }}
+          retention-days: 14
+
+      - name: Attach to a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="unsigned-${{ steps.version.outputs.VER }}-${{ steps.version.outputs.BUILD }}"
+          notes="Unsigned build ${{ steps.version.outputs.VER }} (${{ steps.version.outputs.BUILD }}) from ${GITHUB_SHA}. Sign it with Feather / SideStore / AltStore."
+          if gh release view "${tag}" > /dev/null 2>&1; then
+            gh release upload "${tag}" "${IPA_NAME}" --clobber
+          else
+            gh release create "${tag}" "${IPA_NAME}" --title "Unsigned ${{ steps.version.outputs.VER }} (${{ steps.version.outputs.BUILD }})" --notes "${notes}"
+          fi
+          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${IPA_NAME}" >> "$GITHUB_STEP_SUMMARY"
