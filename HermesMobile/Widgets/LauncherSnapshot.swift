@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// The launcher layout the Home Screen widget draws.
 ///
@@ -90,19 +91,69 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
         return "launcher-\(safe).json"
     }
 
+    /// Идентификаторы групп, которые подпись реально выдала приложению.
+    ///
+    /// SideStore/Feather подписывают своим профилем и выдают СВОИ группы
+    /// (`group.08934d3c544485a4.1…5`), а значение из Info.plist при этом остаётся
+    /// прежним. Код, который ищет контейнер по одному «ожидаемому» имени, получает
+    /// nil и пишет снапшот в никуда — именно так виджет и оставался пустым.
+    static func grantedAppGroups() -> [String] {
+        #if canImport(Darwin) && canImport(Security)
+        guard let task = SecTaskCreateFromSelf(nil),
+              let value = SecTaskCopyValueForEntitlement(
+                task,
+                "com.apple.security.application-groups" as CFString,
+                nil
+              ),
+              let groups = value as? [String]
+        else { return [] }
+        return groups
+        #else
+        return []
+        #endif
+    }
+
+    /// Контейнер первой доступной группы: сначала ожидаемая из Info.plist,
+    /// затем выданные подписью. Возвращается первая, к которой есть доступ —
+    /// приложение и виджет обязаны сойтись на одном каталоге.
     static func containerURL(in bundle: Bundle = .main) -> URL? {
         #if canImport(Darwin)
-        guard let group = bundle.object(forInfoDictionaryKey: "HermesAppGroupIdentifier") as? String,
-              !group.isEmpty,
-              let container = FileManager.default.containerURL(
+        var candidates: [String] = []
+        if let declared = bundle.object(forInfoDictionaryKey: "HermesAppGroupIdentifier") as? String,
+           !declared.isEmpty {
+            candidates.append(declared)
+        }
+        candidates.append(contentsOf: grantedAppGroups().sorted())
+        for group in candidates {
+            if let container = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: group
-              )
-        else { return nil }
-        return container
+            ) {
+                return container
+            }
+        }
+        return nil
         #else
         // App Group containers exist only on Apple platforms. Off-Darwin the model
         // still compiles and behaves (normalisation, coding) — it simply has nowhere
         // to store the file, which is exactly what the unit tests need.
+        return nil
+        #endif
+    }
+
+    /// Имя группы, к которой реально есть доступ. Нужно телеметрии: без него
+    /// «снапшот не записался» не отличить от «записался, но виджет не читает».
+    static func resolvedGroupIdentifier(in bundle: Bundle = .main) -> String? {
+        #if canImport(Darwin)
+        var candidates: [String] = []
+        if let declared = bundle.object(forInfoDictionaryKey: "HermesAppGroupIdentifier") as? String,
+           !declared.isEmpty {
+            candidates.append(declared)
+        }
+        candidates.append(contentsOf: grantedAppGroups().sorted())
+        return candidates.first {
+            FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil
+        }
+        #else
         return nil
         #endif
     }

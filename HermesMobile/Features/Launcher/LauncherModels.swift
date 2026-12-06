@@ -333,7 +333,17 @@ final class LauncherStore {
                 tint: item.tint
             )
         }
-        LauncherSnapshot(slots: slots).write(serverKey: host)
+        let written = LauncherSnapshot(slots: slots).write(serverKey: host)
+        HermexLogger.shared.log(
+            type: "launcher.snapshot",
+            screen: "launcher",
+            message: written ? "snapshot written" : "snapshot FAILED",
+            extras: [
+                "group": LauncherSnapshot.resolvedGroupIdentifier(in: .main) ?? "none",
+                "slots": slots.compactMap { $0 }.count,
+                "server": host
+            ]
+        )
         // Без этого виджет живёт по `policy: .never` и показывает раскладку до
         // перезапуска: провайдер не узнаёт, что файл изменился.
         for kind in LauncherSnapshot.widgetKinds {
