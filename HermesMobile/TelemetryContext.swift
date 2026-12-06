@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import Network
+import AVFAudio
 
 /// v2 telemetry: session-scoped device context.
 ///
@@ -178,5 +179,80 @@ final class TelemetryContext {
             return String(decoding: bytes, as: UTF8.self)
         }
         return machine.isEmpty ? "unknown" : machine
+    }
+}
+
+/// Куда уходит звук и насколько громко — то, что нельзя спросить у DVT на
+/// cellular, потому что RemotePairing там не слушает (проверено: 64 512 портов,
+/// из них RSD нет ни на одном).
+///
+/// Зачем в телеметрии: «будильник молчит» — это не настройка будильника, а
+/// маршрут вывода. Когда TWS подключены, iOS отдаёт им звук будильника, а
+/// динамик молчит. Без записи маршрута на момент срабатывания такой случай
+/// неотличим от «громкость в нуле» и от «система ошиблась».
+///
+/// Пишем только на изменениях: старт, смена маршрута, смена громкости с шагом
+/// 5%. Событие дешёвое и не создаёт потока.
+enum AudioRouteTelemetry {
+    private static var lastFingerprint = ""
+    private static var started = false
+
+    static func start() {
+        guard !started else { return }
+        started = true
+        emit("start")
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil, queue: nil
+        ) { note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
+                .flatMap { AVAudioSession.RouteChangeReason(rawValue: $0) }
+                .map { Self.reasonName($0) } ?? "unknown"
+            emit(reason)
+        }
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: nil, queue: nil
+        ) { _ in emit("media-services-reset") }
+    }
+
+    /// Читается без активации сессии: `currentRoute` и `outputVolume` доступны
+    /// пассивно, поэтому наблюдение не перехватывает звук у будильника.
+    private static func emit(_ reason: String) {
+        let session = AVAudioSession.sharedInstance()
+        let outputs = session.currentRoute.outputs
+        let types = outputs.map(\.portType.rawValue).sorted()
+        let volume = session.outputVolume
+        let bucket = Int((volume * 20).rounded()) * 5
+        let fingerprint = "\(reason)|\(types.joined(separator: "+"))|\(bucket)"
+        guard fingerprint != lastFingerprint else { return }
+        lastFingerprint = fingerprint
+        HermexLogger.shared.log(
+            type: "audio.route",
+            screen: "device",
+            message: reason,
+            extras: [
+                "outputs": types.joined(separator: "+"),
+                "names": outputs.map(\.portName).joined(separator: "+"),
+                "volume": volume,
+                "volumeBucket": bucket,
+                "category": session.category.rawValue,
+                "mode": session.mode.rawValue,
+                "otherAudio": session.isOtherAudioPlaying,
+            ]
+        )
+    }
+
+    private static func reasonName(_ reason: AVAudioSession.RouteChangeReason) -> String {
+        switch reason {
+        case .newDeviceAvailable: return "new-device"
+        case .oldDeviceUnavailable: return "device-gone"
+        case .categoryChange: return "category-change"
+        case .override: return "override"
+        case .wakeFromSleep: return "wake"
+        case .noSuitableRouteForCategory: return "no-route"
+        case .routeConfigurationChange: return "configuration"
+        default: return "other"
+        }
     }
 }

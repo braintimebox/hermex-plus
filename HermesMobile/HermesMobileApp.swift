@@ -88,6 +88,10 @@ struct HermesMobileApp: App {
         // v2 telemetry: session identity and device context. Emits `session.start`
         // once per launch and `session.context` on change; see TelemetryContext.
         TelemetryContext.shared.start()
+        // Маршрут и громкость вывода: без этого «молчащий будильник при
+        // подключённых TWS» неотличим от «громкость в нуле» — а DVT на cellular
+        // недоступен, спрашивать устройство больше нечем.
+        AudioRouteTelemetry.start()
         MainThreadWatchdog.shared.start()
         FrameTimeMonitor.shared.start()
         // iOS 27: subscribe to the diagnostics Apple builds for this process —
