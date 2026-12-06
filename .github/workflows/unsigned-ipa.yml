@@ -62,18 +62,6 @@ jobs:
           echo "PRODUCT=$PRODUCT" >> "$GITHUB_OUTPUT"
           echo "Unsigned artifact: $PRODUCT-$VER-$BUILD-unsigned.ipa"
 
-      - name: Restore build cache
-        # DerivedData is the whole cost of the job: the archive step is ~400 s of
-        # 430 s total. Keyed on the project file and resolved packages, so a stale
-        # cache cannot mask a project change — a miss simply rebuilds everything.
-        id: dd-cache
-        uses: actions/cache@v4
-        with:
-          path: build/DerivedData
-          key: dd-${{ runner.os }}-${{ hashFiles('HermesMobile.xcodeproj/project.pbxproj', '**/Package.resolved') }}
-          restore-keys: |
-            dd-${{ runner.os }}-
-
       - name: Archive (no code signing)
         # CODE_SIGNING_ALLOWED=NO is the whole point: xcodebuild must not touch a
         # certificate, so every nested bundle reaches the device unsigned and the
@@ -85,7 +73,6 @@ jobs:
             -scheme "${SCHEME}" \
             -destination 'generic/platform=iOS' \
             -archivePath build/HermexPlus.xcarchive \
-            -derivedDataPath build/DerivedData \
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGN_IDENTITY="" \
