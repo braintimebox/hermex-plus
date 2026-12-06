@@ -32,8 +32,29 @@ import UIKit
         for name in [UITextField.textDidBeginEditingNotification, UITextView.textDidBeginEditingNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(textInputDidBeginEditing(_:)), name: name, object: nil)
         }
-        update()
-        followLock()
+
+        // Холодный старт из виджета: ссылка приходит в connectionOptions и
+        // иначе теряется — `.onOpenURL` до появления вью её не увидит.
+        for context in connectionOptions.urlContexts {
+            acceptIncomingURL(context.url, source: "scene-cold-start")
+        }
+    }
+
+    /// Открытие ссылки, когда сцена уже существует.
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        for context in URLContexts {
+            acceptIncomingURL(context.url, source: "scene-openURLContexts")
+        }
+    }
+
+    private func acceptIncomingURL(_ url: URL, source: String) {
+        HermexLogger.shared.log(
+            type: "deeplink",
+            screen: "inbox",
+            message: "url-in",
+            extras: ["url": url.absoluteString, "source": source]
+        )
+        AppIntentRouter.shared.requestDeepLink(url)
     }
 
     func sceneWillResignActive(_ scene: UIScene) {

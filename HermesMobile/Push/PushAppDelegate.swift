@@ -37,6 +37,27 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         return configuration
     }
 
+    /// Приём ссылки из виджета или другого приложения.
+    ///
+    /// `.onOpenURL` в SwiftUI вызывается не всегда: при повторном открытии уже
+    /// запущенного приложения вызов теряется (известная проблема WidgetKit +
+    /// SwiftUI). Делегат получает URL независимо от состояния SwiftUI, поэтому
+    /// здесь ссылка попадает в маршрутизатор, а `.onOpenURL` остаётся дублем.
+    func application(
+        _ application: UIApplication,
+        open url: URL,
+        options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+    ) -> Bool {
+        HermexLogger.shared.log(
+            type: "deeplink",
+            screen: "inbox",
+            message: "url-in",
+            extras: ["url": url.absoluteString, "source": "app-delegate"]
+        )
+        Task { @MainActor in AppIntentRouter.shared.requestDeepLink(url) }
+        return true
+    }
+
     func application(
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data

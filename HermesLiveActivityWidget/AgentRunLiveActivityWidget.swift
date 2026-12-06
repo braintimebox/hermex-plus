@@ -629,20 +629,13 @@ private struct LauncherWidgetEmptyTileView: View {
 }
 
 
-/// Обход системного дефекта: `Link`, у которого метка — картинка, теряет адрес,
-/// если виджет включён в accented/desaturated rendering (домашний экран в режиме
-/// тонированных значков, iOS 18–26). Приложение открывается «как будто ссылки не
-/// было», URL не доставляется — ровно то, что мы наблюдали: ноль `url-in` при
-/// работающем Bot-виджете, который ходит через `widgetURL`.
-/// Пустой прямоугольник поверх контента возвращает доставку, не меняя вид плитки.
-/// Тап по плитке через системный `OpenURLIntent`, а не через `Link`.
+/// Тап по плитке — обычный `Link(destination:)`.
 ///
-/// `Link(destination:)` в виджете не доставлял URL: ни одного `url-in` от
-/// плиток, при том что Bot-виджет на `widgetURL` работал. Обход прозрачным
-/// прямоугольником поверх контента тоже не помог — значит дело не в метке,
-/// а в самом механизме `Link` внутри WidgetKit. `Button(intent:)` идёт другим
-/// путём: система выполняет интент и открывает URL сама, приложение получает
-/// его обычным `onOpenURL`.
+/// `OpenURLIntent` не подходит: он передаёт URL в обработчик universal links,
+/// а у нас custom scheme `hermesplus://`, поэтому система ссылку не доставила.
+/// `Link` для custom scheme — штатный путь (Apple: Linking to specific app
+/// scenes). Настоящая причина потерь была не в нём, а в приёме: `.onOpenURL`
+/// вызывается не всегда, поэтому URL теперь ловится ещё и в делегате.
 private struct LauncherTapLink<Content: View>: View {
     let destination: URL
     let content: Content
@@ -653,11 +646,9 @@ private struct LauncherTapLink<Content: View>: View {
     }
 
     var body: some View {
-        Button(intent: OpenURLIntent(destination)) {
+        Link(destination: destination) {
             content
         }
-        .buttonStyle(.plain)
-        .contentShape(Rectangle())
     }
 }
 
