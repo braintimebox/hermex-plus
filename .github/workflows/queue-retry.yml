@@ -142,7 +142,11 @@ jobs:
             # the fresh dispatch can land in the same group behind the corpse and
             # be cancelled with it.
             sleep 5
-            gh workflow run "${WORKFLOW_FILE}" --ref "${branch}" \
+            # --repo is not decoration: the job never checks the repository out,
+            # so `gh` has no git context and dies with "fatal: not a git
+            # repository" — that is exactly how the first live retry ended, with
+            # the stuck run cancelled and nothing dispatched to replace it.
+            gh workflow run "${WORKFLOW_FILE}" --ref "${branch}" --repo "${GITHUB_REPOSITORY}" \
               && echo "dispatched ${WORKFLOW_FILE} on ${branch}" \
               || echo "dispatch failed for ${branch}"
             echo "::endgroup::"
