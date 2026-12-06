@@ -489,18 +489,27 @@ struct SessionListRowsSection: View {
             .sessionsScreenListRow()
 
         if viewModel.isLoading && viewModel.sessions.isEmpty {
-            sessionLoadingSkeletonRows
-        } else if sessions.isEmpty && !suppressEmptyState {
-            // 4.5.6: сбой загрузки не показывается отдельной строкой с «Retry».
-            // Показывать нечего — значит это обычное пустое состояние, а причину
-            // приложение уже повторяет в фоне и записывает в телеметрию.
-            SessionListStatusRow(
-                title: emptyTitle,
-                description: emptyDescription,
-                systemImage: "bubble.left"
-            )
+            SessionLoadProgressRow(startedAt: viewModel.loadStartedAt, retry: actions.retryLoad)
                 .padding(.horizontal, 24)
                 .sessionsScreenListRow()
+        } else if sessions.isEmpty && !suppressEmptyState {
+            // Пустой список — это не ошибка. Раньше сбой загрузки выглядел ровно
+            // как «чатов нет»: отличить сломанный сервер от пустого аккаунта
+            // было нельзя. Теперь при известной ошибке показываем её и кнопку
+            // повтора, а обычное пустое состояние оставляем для случая, когда
+            // загрузка прошла успешно.
+            if let loadError = viewModel.sessionLoadError {
+                sessionsErrorRow(message: loadError.localizedDescription)
+                    .sessionsScreenListRow()
+            } else {
+                SessionListStatusRow(
+                    title: emptyTitle,
+                    description: emptyDescription,
+                    systemImage: "bubble.left"
+                )
+                    .padding(.horizontal, 24)
+                    .sessionsScreenListRow()
+            }
         } else {
             ForEach(sessions) { session in
                 SessionInteractiveRow(
@@ -559,6 +568,61 @@ struct SessionListRowsSection: View {
             .accessibilityHidden(index > 0)
         }
         .allowsHitTesting(false)
+    }
+
+    /// Прогресс загрузки с реальным временем и порогом.
+    ///
+    /// Бесконечный спиннер скрывает поломку: 410 секунд ожидания выглядят
+    /// так же, как 0,6 секунды. Тикающее время делает ожидание измеримым, а
+    /// после 30 секунд ожидание превращается в явную ошибку с повтором.
+    private struct SessionLoadProgressRow: View {
+        let startedAt: Date?
+        let retry: () -> Void
+
+        @State private var now = Date()
+        private let stuckAfter: TimeInterval = 30
+
+        private var elapsed: TimeInterval { startedAt.map { now.timeIntervalSince($0) } ?? 0 }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 10) {
+                if elapsed > stuckAfter {
+                    SessionListStatusRow(
+                        title: String(localized: "Could not load sessions"),
+                        description: String(localized: "The server has not answered for \(Int(elapsed)) s."),
+                        systemImage: "exclamationmark.triangle",
+                        descriptionLineLimit: 3
+                    )
+                    Button("Retry", action: retry)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .buttonStyle(.plain)
+                        .frame(minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                } else {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        if startedAt != nil {
+                            Text(Self.text(elapsed))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(minHeight: 44, alignment: .leading)
+                }
+            }
+            .onReceive(Timer.publish(every: 0.05, on: .main, in: .common).autoconnect()) { _ in
+                now = Date()
+            }
+        }
+
+        /// До секунды — миллисекунды, дальше — секунды с десятой.
+        private static func text(_ seconds: TimeInterval) -> String {
+            seconds < 1
+                ? String(format: "%.0f ms", seconds * 1000)
+                : String(format: "%.1f s", seconds)
+        }
     }
 
     private func sessionsErrorRow(message errorMessage: String) -> some View {

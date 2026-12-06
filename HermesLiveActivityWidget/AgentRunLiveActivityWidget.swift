@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -634,6 +635,14 @@ private struct LauncherWidgetEmptyTileView: View {
 /// было», URL не доставляется — ровно то, что мы наблюдали: ноль `url-in` при
 /// работающем Bot-виджете, который ходит через `widgetURL`.
 /// Пустой прямоугольник поверх контента возвращает доставку, не меняя вид плитки.
+/// Тап по плитке через системный `OpenURLIntent`, а не через `Link`.
+///
+/// `Link(destination:)` в виджете не доставлял URL: ни одного `url-in` от
+/// плиток, при том что Bot-виджет на `widgetURL` работал. Обход прозрачным
+/// прямоугольником поверх контента тоже не помог — значит дело не в метке,
+/// а в самом механизме `Link` внутри WidgetKit. `Button(intent:)` идёт другим
+/// путём: система выполняет интент и открывает URL сама, приложение получает
+/// его обычным `onOpenURL`.
 private struct LauncherTapLink<Content: View>: View {
     let destination: URL
     let content: Content
@@ -644,14 +653,11 @@ private struct LauncherTapLink<Content: View>: View {
     }
 
     var body: some View {
-        content.overlay {
-            Link(destination: destination) {
-                Rectangle()
-                    .fill(Color.clear)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+        Button(intent: OpenURLIntent(url: destination)) {
+            content
         }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
     }
 }
 

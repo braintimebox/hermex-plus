@@ -92,6 +92,11 @@ final class SessionListViewModel {
     /// workspaces живут в профиле — без перезагрузки экран показывал прежние.
     private var profileObserver: NSObjectProtocol?
     private(set) var errorMessage: String?
+
+    /// Момент начала текущей загрузки списка. Нужен, чтобы показывать реальное
+    /// время ожидания: «Загрузка…» одинаково выглядит и при 600 мс, и при
+    /// семи минутах, поэтому сломанное состояние неотличимо от нормального.
+    private(set) var loadStartedAt: Date?
     private(set) var actionErrorMessage: String?
     private(set) var cacheErrorMessage: String?
     private(set) var searchErrorMessage: String?
@@ -295,12 +300,16 @@ final class SessionListViewModel {
     @discardableResult
     func load(modelContext: ModelContext? = nil, animation: Animation? = nil) async -> Bool {
         isLoading = true
+        loadStartedAt = Date()
         errorMessage = nil
         cacheErrorMessage = nil
         sessionLoadError = nil
         lastError = nil
         isOffline = false
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            loadStartedAt = nil
+        }
         let generation = beginContextGeneration()
 
         // Cache-first: paint cached sessions immediately so the list never waits
