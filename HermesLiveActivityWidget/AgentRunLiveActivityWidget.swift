@@ -612,6 +612,31 @@ private enum LauncherWidgetPalette {
 
 /// Незанятая ячейка — «+», как в первом launcher'е: лист должен читаться
 /// как сетка 12 ячеек, а не как вырезанная дырка.
+private struct LauncherWidgetEmptyTileView: View {
+    var body: some View {
+        // Кнопка с интентом, а не просто вид.
+        //
+        // Система открывает приложение при тапе по виджету, если тап не
+        // перехвачен интерактивным элементом. Раньше «плюс» запускал Hermes,
+        // хотя открывать было нечего; теперь тап гасится здесь.
+        Button(intent: LauncherEmptyTileIntent()) {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(
+                    Color.primary.opacity(0.14),
+                    style: StrokeStyle(lineWidth: 1, dash: [4, 4])
+                )
+                .frame(height: 86)
+                .overlay(
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .light))
+                        .foregroundStyle(.tertiary)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+
 /// Тап по плитке — обычный `Link(destination:)`.
 ///
 /// `OpenURLIntent` не подходит: он передаёт URL в обработчик universal links,
@@ -647,11 +672,210 @@ private struct LauncherTapLink<Content: View>: View {
     }
 }
 
-/// Сетка лаунчера.
+private struct LauncherWidgetTileView: View {
+    let slot: LauncherSnapshot.Slot
+
+    var body: some View {
+        LauncherTapLink(destination: LauncherWidgetLink.url(for: slot)) {
+            VStack(spacing: 6) {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: slot.systemImage)
+                        .font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(LauncherWidgetPalette.color(slot.tint) ?? Color.primary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 28)
+
+                    if let badge = LauncherWidgetLink.badge(for: slot) {
+                        Image(systemName: badge)
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Text(slot.title)
+                    .font(.caption2)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity)
+            .frame(height: 86)
+            .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+            )
+        }
+    }
+}
+
+private struct LauncherWidgetRow: View {
+    let slots: [LauncherSnapshot.Slot?]
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(0..<LauncherSnapshot.columns, id: \.self) { index in
+                if index < slots.count, let slot = slots[index] {
+                    LauncherWidgetTileView(slot: slot)
+                } else {
+                    LauncherWidgetEmptyTileView()
+                }
+            }
+        }
+    }
+}
+
+/// Настройка плиток в системном «Edit Widget».
 ///
-/// Стиль повторяет виджет ботов: круглый «лицо»-значок и подпись под ним, без
-/// плашек на всю ячейку — на рабочем столе это читается легче, чем двенадцать
-/// залитых прямоугольников.
+/// Один параметр-массив, как у виджета ботов, а не двенадцать отдельных: система
+/// сама ограничивает длину по семейству (`size`), и список не превращается в
+/// простыню. Пустой параметр означает «как в приложении».
+@available(iOS 17.0, *)
+struct LauncherConfigurationIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Launcher tiles"
+    static let description = IntentDescription("Choose what each tile opens.")
+    static let isDiscoverable = false
+
+    @Parameter(title: "Tiles", size: [.systemSmall: 4, .systemMedium: 8, .systemLarge: 12])
+    var tiles: [LauncherSlotEntity]?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary { \.$tiles }
+    }
+
+    init() {}
+    init(tiles: [LauncherSlotEntity]?) { self.tiles = tiles }
+}
+
+/// Сколько ячеек у семейства: 2 × 2, 4 × 2 и 4 × 3.
+private func launcherCapacity(_ family: WidgetFamily) -> Int {
+    switch family {
+    case .systemSmall: 4
+    case .systemMedium: 8
+    default: LauncherSnapshot.slotCount
+    }
+}
+
+private func launcherColumns(_ family: WidgetFamily) -> Int {
+    family == .systemSmall ? 2 : LauncherSnapshot.columns
+}
+
+/// Итоговая раскладка: выбор из настроек поверх раскладки приложения.
+@available(iOS 17.0, *)
+private func resolvedSlots(_ configuration: LauncherConfigurationIntent,
+                           family: WidgetFamily) -> [LauncherSnapshot.Slot?] {
+    let capacity = launcherCapacity(family)
+    var result = Array(LauncherSnapshot.read().slots.prefix(capacity))
+    let chosen = Array((configuration.tiles ?? []).prefix(capacity))
+    for (index, entity) in chosen.enumerated() where index < result.count {
+        result[index] = LauncherSnapshot.Slot(
+            catalogEntry: LauncherCatalog.Entry(id: entity.id, title: entity.title)
+        )
+    }
+    if result.count < capacity {
+        result.append(contentsOf: Array(repeating: nil, count: capacity - result.count))
+    }
+    return result
+}
+
+private struct LauncherConfigEntry: TimelineEntry {
+    let date: Date
+    let slots: [LauncherSnapshot.Slot?]
+    let family: WidgetFamily
+}
+
+private struct LauncherConfigProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> LauncherConfigEntry {
+        LauncherConfigEntry(
+            date: Date(),
+            slots: Array(repeating: nil, count: launcherCapacity(context.family)),
+            family: context.family
+        )
+    }
+
+    func snapshot(for configuration: LauncherConfigurationIntent,
+                  in context: Context) async -> LauncherConfigEntry {
+        LauncherConfigEntry(
+            date: Date(),
+            slots: resolvedSlots(configuration, family: context.family),
+            family: context.family
+        )
+    }
+
+    func timeline(for configuration: LauncherConfigurationIntent,
+                  in context: Context) async -> Timeline<LauncherConfigEntry> {
+        let entry = LauncherConfigEntry(
+            date: Date(),
+            slots: resolvedSlots(configuration, family: context.family),
+            family: context.family
+        )
+        return Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(15 * 60)))
+    }
+}
+
+/// Гасит тап по пустой ячейке: без интента iOS открывает приложение.
+@available(iOS 17.0, *)
+struct LauncherEmptyTileIntent: AppIntent {
+    static let title: LocalizedStringResource = "Empty tile"
+    static let isDiscoverable = false
+
+    func perform() async throws -> some IntentResult {
+        .result()
+    }
+}
+
+/// 2 × 2 — четыре ячейки.
+struct LauncherSmallWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(
+            kind: "LauncherSmallWidget",
+            intent: LauncherConfigurationIntent.self,
+            provider: LauncherConfigProvider()
+        ) { entry in
+            LauncherWidgetView(slots: entry.slots, family: entry.family)
+        }
+        .configurationDisplayName("Launcher 2 × 2")
+        .description("Four tiles of your launcher, in a square.")
+        .supportedFamilies([.systemSmall])
+    }
+}
+
+/// 4 × 2 — восемь ячеек.
+struct LauncherGridWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(
+            kind: "LauncherGridWidget",
+            intent: LauncherConfigurationIntent.self,
+            provider: LauncherConfigProvider()
+        ) { entry in
+            LauncherWidgetView(slots: entry.slots, family: entry.family)
+        }
+        .configurationDisplayName("Launcher 4 × 2")
+        .description("Eight tiles of your launcher.")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+/// 4 × 3 — двенадцать ячеек.
+struct LauncherFullWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(
+            kind: "LauncherFullWidget",
+            intent: LauncherConfigurationIntent.self,
+            provider: LauncherConfigProvider()
+        ) { entry in
+            LauncherWidgetView(slots: entry.slots, family: entry.family)
+        }
+        .configurationDisplayName("Launcher 4 × 3")
+        .description("All twelve tiles of your launcher.")
+        .supportedFamilies([.systemLarge])
+    }
+}
+
+/// Сетка лаунчера в стиле виджета ботов: круглый значок и подпись под ним.
 private struct LauncherWidgetView: View {
     let slots: [LauncherSnapshot.Slot?]
     let family: WidgetFamily
