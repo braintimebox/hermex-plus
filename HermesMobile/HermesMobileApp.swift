@@ -78,6 +78,14 @@ private enum BGTask {
 
 @main
 struct HermesMobileApp: App {
+    /// UIKit-делегат приложения.
+    ///
+    /// Без этой строки `PushAppDelegate` не существует во время работы: его
+    /// `didFinishLaunchingWithOptions` не вызывается, поэтому разрешение на
+    /// уведомления никто не запрашивает, а `application(_:open:)` и назначение
+    /// scene-делегата не работают. Класс был написан, но не подключён — и
+    /// отсутствие разрешения на уведомления месяцами выглядело как «сломано».
+    @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var appDelegate
     @State private var authManager = AuthManager()
     @AppStorage(AppTheme.storageKey) private var appThemeRawValue = AppTheme.system.rawValue
     @Environment(\.scenePhase) private var scenePhase
