@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 /// The launcher layout the Home Screen widget draws.
 ///
@@ -91,26 +90,30 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
         return "launcher-\(safe).json"
     }
 
-    /// Идентификаторы групп, которые подпись реально выдала приложению.
+    /// Группы приложений, которые реально выдала подпись.
     ///
-    /// SideStore/Feather подписывают своим профилем и выдают СВОИ группы
-    /// (`group.08934d3c544485a4.1…5`), а значение из Info.plist при этом остаётся
-    /// прежним. Код, который ищет контейнер по одному «ожидаемому» имени, получает
-    /// nil и пишет снапшот в никуда — именно так виджет и оставался пустым.
-    static func grantedAppGroups() -> [String] {
-        #if canImport(Darwin) && canImport(Security)
-        guard let task = SecTaskCreateFromSelf(nil),
-              let value = SecTaskCopyValueForEntitlement(
-                task,
-                "com.apple.security.application-groups" as CFString,
-                nil
-              ),
-              let groups = value as? [String]
+    /// `SecTaskCopyValueForEntitlement` — приватный API и в сборке недоступен.
+    /// Публичный путь: подписант (Feather/SideStore/Xcode) кладёт в бандл
+    /// `embedded.mobileprovision`, а внутри него — те же entitlements, включая
+    /// `com.apple.security.application-groups`. Профиль — CMS-контейнер, поэтому
+    /// из него извлекается встроенный plist.
+    static func grantedAppGroups(in bundle: Bundle = .main) -> [String] {
+        guard let url = bundle.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let raw = try? Data(contentsOf: url),
+              let plist = Self.embeddedPlist(in: raw),
+              let entitlements = plist["Entitlements"] as? [String: Any],
+              let groups = entitlements["com.apple.security.application-groups"] as? [String]
         else { return [] }
         return groups
-        #else
-        return []
-        #endif
+    }
+
+    /// Достать вложенный plist из CMS-обёртки профиля.
+    static func embeddedPlist(in data: Data) -> [String: Any]? {
+        guard let startRange = data.range(of: Data("<?xml".utf8)),
+              let endRange = data.range(of: Data("</plist>".utf8), options: [], in: startRange.lowerBound..<data.endIndex)
+        else { return nil }
+        let slice = data[startRange.lowerBound..<endRange.upperBound]
+        return (try? PropertyListSerialization.propertyList(from: slice, format: nil)) as? [String: Any]
     }
 
     /// Контейнер первой доступной группы: сначала ожидаемая из Info.plist,
@@ -123,7 +126,7 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
            !declared.isEmpty {
             candidates.append(declared)
         }
-        candidates.append(contentsOf: grantedAppGroups().sorted())
+        candidates.append(contentsOf: grantedAppGroups(in: bundle).sorted())
         for group in candidates {
             if let container = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: group
@@ -149,7 +152,7 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
            !declared.isEmpty {
             candidates.append(declared)
         }
-        candidates.append(contentsOf: grantedAppGroups().sorted())
+        candidates.append(contentsOf: grantedAppGroups(in: bundle).sorted())
         return candidates.first {
             FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil
         }
