@@ -22,6 +22,9 @@ VERSION_XCCONFIG = ROOT / "Config" / "Version.xcconfig"
 VERSION_FILE = ROOT / "VERSION"
 
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+# APP_BUILD is YYYYMMDD.N (see scripts/bump-build.py) — a dotted pair, not a bare
+# integer, so iOS can order builds and a human can read the day and the sequence.
+BUILD = re.compile(r"^\d{8}\.\d+$")
 
 
 def read_xcconfig(path: Path) -> dict[str, str]:
@@ -49,8 +52,8 @@ def main() -> int:
     problems: list[str] = []
     if not SEMVER.match(version):
         problems.append(f"APP_VERSION {version!r} is not MAJOR.MINOR.PATCH")
-    if not build.isdigit():
-        problems.append(f"APP_BUILD {build!r} is not numeric")
+    if not BUILD.match(build):
+        problems.append(f"APP_BUILD {build!r} is not YYYYMMDD.N")
     if problems:
         for p in problems:
             print(f"ERROR: {p}", file=sys.stderr)

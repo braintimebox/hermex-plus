@@ -12,6 +12,8 @@
 
 APP_VERSION = 4.5.33
 
-// Monotonic build number. Keep it a sortable timestamp (YYYYMMDDHHMM) so two
-// builds of the same APP_VERSION are still distinguishable in the About screen.
-APP_BUILD = 202612060210
+// Monotonic build number in YYYYMMDD.N form: the day plus the build's order
+// within that day. Produced by `python3 scripts/bump-build.py`; two builds of
+// the same APP_VERSION stay distinguishable in the About screen, in the IPA file
+// name and in the GitHub Release title.
+APP_BUILD = 20261206.1

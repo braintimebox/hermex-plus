@@ -32,6 +32,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       run_ios: ${{ steps.filter.outputs.run_ios }}
+      scope: ${{ steps.filter.outputs.scope }}
+      widget_only: ${{ steps.filter.outputs.widget_only }}
     steps:
       - name: Classify changed files
         id: filter
@@ -46,20 +48,38 @@ jobs:
           # Fail closed: anything NOT on the docs-only allowlist triggers the
           # full suite (including workflow, project, and config changes).
           non_docs=$(echo "${files}" | grep -vE '^(docs/.*|LICENSE|\.gitignore|\.github/ISSUE_TEMPLATE/.*|\.github/CODEOWNERS|\.github/dependabot\.yml|\.github/FUNDING\.yml|.*\.md)$' || true)
-          if [[ -n "${non_docs}" ]]; then
-            echo "Non-docs changes detected — running the full suite:"
-            echo "${non_docs}"
-            echo "run_ios=true" >> "$GITHUB_OUTPUT"
-          else
+          if [[ -z "${non_docs}" ]]; then
             echo "Docs-only change — skipping the macOS runner."
             echo "run_ios=false" >> "$GITHUB_OUTPUT"
+            echo "scope=docs" >> "$GITHUB_OUTPUT"
+            echo "widget_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Widget-only scope: every non-doc file lives in the extension. This is
+          # the case the full suite is pure waste for — the widget links against
+          # the same package but touches none of the app's 159 tests. Widening
+          # the allowlist is deliberate: anything outside it (shared package,
+          # project file, entitlements) falls back to the full suite.
+          non_widget=$(echo "${non_docs}" | grep -vE '^(HermesLiveActivityWidget/|HermesMobile/Widgets/)' || true)
+          if [[ -z "${non_widget}" ]]; then
+            echo "Widget-only change — building just the extension."
+            echo "run_ios=true" >> "$GITHUB_OUTPUT"
+            echo "scope=widget" >> "$GITHUB_OUTPUT"
+            echo "widget_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Other changes detected — running the full suite:"
+            echo "${non_widget}"
+            echo "run_ios=true" >> "$GITHUB_OUTPUT"
+            echo "scope=full" >> "$GITHUB_OUTPUT"
+            echo "widget_only=false" >> "$GITHUB_OUTPUT"
           fi
 
   test:
     name: Build and Test
     needs: changes
-    if: needs.changes.outputs.run_ios == 'true'
-    runs-on: macos-26
+    if: needs.changes.outputs.scope == 'full'
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 90
 
     env:
@@ -194,9 +214,67 @@ jobs:
           path: ${{ env.RESULT_BUNDLE_PATH }}
           if-no-files-found: ignore
 
+  widget:
+    # Widget-only PRs pay for the extension build and nothing else.
+    #
+    # The extension is a separate product type (com.apple.product-type.app-extension)
+    # and links against the package without touching the app's test suite, so a
+    # change confined to widget sources needs compilation proof, not 159 tests.
+    # Build is unsigned on purpose: signing is not what this check proves, and
+    # CODE_SIGNING_ALLOWED=NO keeps the job off the certificate path entirely.
+    #
+    # Target, not scheme: the project ships one shared scheme (HermesMobile), and
+    # `-scheme HermesMobile` would build the whole app. `-target` builds the
+    # extension product alone.
+    name: Build widget only
+    needs: changes
+    if: needs.changes.outputs.scope == 'widget'
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build extension (unsigned)
+        run: |
+          set -euo pipefail
+          start_seconds=${SECONDS}
+          xcodebuild build \
+            -project HermesMobile.xcodeproj \
+            -target HermesLiveActivityWidget \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -derivedDataPath DerivedData \
+            -showBuildTimingSummary \
+            CODE_SIGNING_ALLOWED=NO
+          duration_seconds=$((SECONDS - start_seconds))
+          echo "Widget build duration: ${duration_seconds}s"
+          echo "### Widget check" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Changed paths are widget-only — full suite skipped." >> "${GITHUB_STEP_SUMMARY}"
+          echo "- Extension build: ${duration_seconds}s" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Verify the extension product exists
+        # A green compile that silently produced nothing is the failure mode this
+        # check exists for: the appex is what the widget bubble installs.
+        run: |
+          set -euo pipefail
+          appex=$(find DerivedData/Build/Products -maxdepth 3 -name '*.appex' -print -quit)
+          if [[ -z "${appex}" ]]; then
+            echo "No .appex produced by the widget build." >&2
+            find DerivedData/Build/Products -maxdepth 3 -type d -name '*.app*' >&2 || true
+            exit 1
+          fi
+          echo "Built: ${appex}"
+          /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' \
+            "${appex}/Info.plist" | tee -a "${GITHUB_STEP_SUMMARY}"
+
   gate:
     name: CI Gate
-    needs: [changes, test]
+    needs: [changes, test, widget]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -206,11 +284,17 @@ jobs:
           set -euo pipefail
           echo "changes: ${{ needs.changes.result }}"
           echo "test: ${{ needs.test.result }}"
+          echo "widget: ${{ needs.widget.result }}"
           if [[ "${{ needs.changes.result }}" != "success" ]]; then
             echo "Path detection failed — failing the gate." >&2
             exit 1
           fi
-          case "${{ needs.test.result }}" in
-            success|skipped) echo "Gate passed." ;;
-            *) echo "Build and Test did not pass — failing the gate." >&2; exit 1 ;;
-          esac
+          # Exactly one of `test` / `widget` runs per PR: the scope decides which.
+          # Both must be green-or-skipped, so a skipped job cannot mask a red one.
+          for result in "${{ needs.test.result }}" "${{ needs.widget.result }}"; do
+            case "${result}" in
+              success|skipped) ;;
+              *) echo "A macOS job did not pass (${result}) — failing the gate." >&2; exit 1 ;;
+            esac
+          done
+          echo "Gate passed."

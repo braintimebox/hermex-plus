@@ -1,0 +1,149 @@
+# Keeps a macOS job from dying of old age in the queue.
+#
+# The problem this exists for: `runs-on: xcode-27` / `macos-26` arm64 runners are
+# capacity-limited, and a run can sit in `queued` for 40+ minutes without a single
+# worker being assigned. GitHub never times out a queued run — it waits forever,
+# so a push can silently produce nothing while the developer assumes "it's slow".
+#
+# What this does, every 10 minutes:
+#   1. finds runs of `build-ipa.yml` that are still `queued` after STALE_MINUTES;
+#   2. cancels them (a queued run holds the concurrency slot, so it must go first);
+#   3. re-dispatches the same workflow on the same branch.
+#
+# Why cancel+dispatch instead of `rerun`: GitHub has no `rerun` for a run that
+# never started (the API answers 403 "not rerunnable"). Re-dispatch is the only
+# way to put the job back into the pool.
+#
+# Why the cap matters: re-dispatching into a starved pool loops forever and turns
+# one stuck release into a hundred queued runs, each holding a concurrency slot.
+# After MAX_ATTEMPTS the workflow stops and leaves the run visible in the Actions
+# tab — a human decision, not another blind retry.
+#
+# Cost: every tick runs ubuntu-latest only. This repository is public, so neither
+# these ticks nor the macOS jobs are billed; the thing being conserved is
+# wall-clock, not money.
+
+name: Queue retry
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: queue-retry
+  cancel-in-progress: false
+
+env:
+  WORKFLOW_FILE: build-ipa.yml
+  STALE_MINUTES: 15
+  MAX_ATTEMPTS: 6
+  LOOKBACK_HOURS: 6
+
+jobs:
+  revive:
+    name: Re-dispatch stuck runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Find stale queued runs
+        id: scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW_FILE}/runs?per_page=100" \
+            > runs.json
+
+          python3 - <<'PY' > plan.txt
+          import json
+          import os
+          from datetime import datetime, timedelta, timezone
+
+          stale = timedelta(minutes=int(os.environ["STALE_MINUTES"]))
+          lookback = timedelta(hours=int(os.environ["LOOKBACK_HOURS"]))
+          max_attempts = int(os.environ["MAX_ATTEMPTS"])
+
+          now = datetime.now(timezone.utc)
+
+          def parse(value):
+              return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+          with open("runs.json", encoding="utf-8") as handle:
+              runs = json.load(handle)["workflow_runs"]
+
+          by_sha = {}
+          for run in runs:
+              by_sha.setdefault(run["head_sha"], []).append(run)
+
+          for run in runs:
+              if run["status"] != "queued":
+                  continue
+              created = parse(run["created_at"])
+              waited = now - created
+              if waited < stale:
+                  continue
+
+              same_commit = [
+                  other
+                  for other in by_sha.get(run["head_sha"], [])
+                  if now - parse(other["created_at"]) <= lookback
+              ]
+              attempts = len(same_commit)
+
+              if attempts >= max_attempts:
+                  print(
+                      f"SKIP {run['id']} {run['head_branch']} attempts={attempts} "
+                      f"waited={int(waited.total_seconds() // 60)}m — cap reached, "
+                      f"a human must decide",
+                      flush=True,
+                  )
+                  continue
+
+              print(
+                  f"REVIVE {run['id']} {run['head_branch']} attempts={attempts} "
+                  f"waited={int(waited.total_seconds() // 60)}m",
+                  flush=True,
+              )
+          PY
+
+          cat plan.txt
+          revives=$(grep -c '^REVIVE' plan.txt || true)
+          echo "revives=${revives}" >> "${GITHUB_OUTPUT}"
+
+      - name: Cancel and re-dispatch
+        if: steps.scan.outputs.revives != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          while read -r action run_id branch rest; do
+            [[ "${action}" == "REVIVE" ]] || continue
+            echo "::group::run ${run_id} on ${branch}"
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/cancel" \
+              && echo "cancelled ${run_id}" || echo "cancel failed for ${run_id} (already gone?)"
+            # The concurrency group is released asynchronously; without the pause
+            # the fresh dispatch can land in the same group behind the corpse and
+            # be cancelled with it.
+            sleep 5
+            gh workflow run "${WORKFLOW_FILE}" --ref "${branch}" \
+              && echo "dispatched ${WORKFLOW_FILE} on ${branch}" \
+              || echo "dispatch failed for ${branch}"
+            echo "::endgroup::"
+          done < plan.txt
+
+      - name: Summary
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "### Queue retry"
+            echo '```text'
+            cat plan.txt 2>/dev/null || echo "scan did not run"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"

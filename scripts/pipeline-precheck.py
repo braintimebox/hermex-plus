@@ -656,8 +656,8 @@ def check_version_source() -> int:
     problems = []
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         problems.append(f"APP_VERSION {version!r} is not MAJOR.MINOR.PATCH")
-    if not build.isdigit():
-        problems.append(f"APP_BUILD {build!r} is not numeric")
+    if not re.fullmatch(r"\d{8}\.\d+", build):
+        problems.append(f"APP_BUILD {build!r} is not YYYYMMDD.N")
 
     mirror_path = ROOT / "VERSION"
     mirror = mirror_path.read_text(encoding="utf-8").strip() if mirror_path.exists() else ""

@@ -110,7 +110,7 @@ jobs:
     # The cache (SPM + CAS) lives here, where the only compilation happens. The
     # shards do not restore it, because they never compile.
     needs: guard
-    runs-on: macos-26
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 60
     # The failure step commits the compiler errors back to the branch: the
     # Actions log API rejects /jobs and /logs for this repository.
@@ -284,7 +284,7 @@ jobs:
     # shard without anyone updating a list.
     name: Test (shard ${{ matrix.shard }}/3)
     needs: [guard, unit-build]
-    runs-on: macos-26
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -545,7 +545,7 @@ jobs:
     # ~8 minutes of wall clock on every release (run 45900409465: unit-build
     # 21:47:01–21:53:38, Package IPA could only start at 21:53:41).
     needs: [guard]
-    runs-on: macos-26
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 60
     env:
       PROJECT_PATH: HermesMobile.xcodeproj
@@ -561,13 +561,19 @@ jobs:
         # values come from the single source of truth in Config/.
         run: |
           echo "VER=$(cat VERSION)" >> $GITHUB_OUTPUT
+          BUILD=$(grep -E '^APP_BUILD[[:space:]]*=' Config/Version.xcconfig | head -1 | cut -d= -f2 | tr -d ' "')
+          if [ -z "$BUILD" ]; then
+            echo "APP_BUILD missing from Config/Version.xcconfig" >&2
+            exit 1
+          fi
+          echo "BUILD=$BUILD" >> $GITHUB_OUTPUT
           PRODUCT=$(grep -E '^APP_PRODUCT_NAME[[:space:]]*=' Config/Identity.xcconfig | head -1 | cut -d= -f2 | tr -d ' "' )
           if [ -z "$PRODUCT" ]; then
             echo "APP_PRODUCT_NAME missing from Config/Identity.xcconfig" >&2
             exit 1
           fi
           echo "PRODUCT=$PRODUCT" >> $GITHUB_OUTPUT
-          echo "artifact: $PRODUCT-$(cat VERSION).ipa"
+          echo "artifact: $PRODUCT-$VER-$BUILD.ipa"
 
       # Тот же SPM-кэш загрузки, что и в job `unit-build`, — общий ключ: SourcePackages
       # не зависит от устройства или симулятора, раздельные ключи лишь удваивали
@@ -641,7 +647,66 @@ jobs:
 
       - name: Package IPA
         run: |
-          mkdir Payload && cp -R "$APP_PATH" Payload/ && zip -r "${{ steps.version.outputs.PRODUCT }}-${{ steps.version.outputs.VER }}.ipa" Payload && rm -rf Payload && ls -lh *.ipa
+          mkdir Payload && cp -R "$APP_PATH" Payload/ && zip -r "${{ steps.version.outputs.PRODUCT }}-${{ steps.version.outputs.VER }}-${{ steps.version.outputs.BUILD }}.ipa" Payload && rm -rf Payload && ls -lh *.ipa
+
+      - name: Verify app extensions inside the IPA
+        # What this proves, and what it cannot.
+        #
+        # Proves: every .appex is inside PlugIns/, carries its own _CodeSignature
+        # and declares an extension point, and the app is signed after them — the
+        # only order iOS accepts. A regression that ships an IPA without the
+        # widget is otherwise invisible until someone unlocks the phone.
+        #
+        # Cannot prove: that the artefact will run after re-signing. Feather
+        # re-signs on device and does not set the appex main-binary code-signing
+        # flag, so the extension is killed at launch there (Apollo-Reborn, README,
+        # iOS 26+: "Sideloadly and Feather currently do not"). That is an installer
+        # property, not a property of this IPA — SideStore/AltStore/Xcode set the
+        # flag and run the same file. Hence a warning in the summary, not a failure.
+        run: |
+          set -euo pipefail
+          ipa="${{ steps.version.outputs.PRODUCT }}-${{ steps.version.outputs.VER }}-${{ steps.version.outputs.BUILD }}.ipa"
+          work=$(mktemp -d)
+          unzip -q "${ipa}" -d "${work}"
+          app=$(find "${work}/Payload" -maxdepth 1 -name '*.app' -type d | head -1)
+
+          {
+            echo "### Extensions in ${ipa}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          mapfile -t appexes < <(find "${app}/PlugIns" -maxdepth 1 -name '*.appex' -type d 2>/dev/null || true)
+          if [[ ${#appexes[@]} -eq 0 ]]; then
+            echo "::warning::No .appex in the IPA — the widget cannot install from this build."
+            echo "- No .appex found (widget not packaged)." >> "${GITHUB_STEP_SUMMARY}"
+          else
+            for appex in "${appexes[@]}"; do
+              name=$(basename "${appex}")
+              point=$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "${appex}/Info.plist" 2>/dev/null || echo "<none>")
+              binary="${appex}/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${appex}/Info.plist")"
+              if [[ ! -f "${binary}" ]]; then
+                echo "::error::${name} has no executable at ${binary}"
+                exit 1
+              fi
+              if [[ ! -d "${appex}/_CodeSignature" ]]; then
+                echo "::error::${name} is not signed — iOS will refuse to load it."
+                exit 1
+              fi
+              if ! codesign --verify --strict "${appex}" 2>/dev/null; then
+                echo "::error::${name} signature does not verify."
+                exit 1
+              fi
+              echo "- \`${name}\` — ${point}, $(du -sh "${appex}" | cut -f1), signed"
+              echo "- \`${name}\` — ${point}" >> "${GITHUB_STEP_SUMMARY}"
+            done
+          fi
+
+          echo "" >> "${GITHUB_STEP_SUMMARY}"
+          echo "> **Install note.** Feather re-signs without setting the appex" >> "${GITHUB_STEP_SUMMARY}"
+          echo "> main-binary code-signing flag, so the extension is killed at launch." >> "${GITHUB_STEP_SUMMARY}"
+          echo "> Install builds with extensions via SideStore, AltStore, Xcode or" >> "${GITHUB_STEP_SUMMARY}"
+          echo "> \`ideviceinstaller\`. Feather is fine for builds without extensions." >> "${GITHUB_STEP_SUMMARY}"
+
+          rm -rf "${work}"
 
       - name: Upload IPA
         # The artifact is what `publish` hands to the Release — and, on a red
@@ -649,7 +714,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ipa
-          path: ${{ steps.version.outputs.PRODUCT }}-${{ steps.version.outputs.VER }}.ipa
+          path: ${{ steps.version.outputs.PRODUCT }}-${{ steps.version.outputs.VER }}-${{ steps.version.outputs.BUILD }}.ipa
           retention-days: 30
 
   publish:
@@ -717,13 +782,19 @@ jobs:
         # values come from the single source of truth in Config/.
         run: |
           echo "VER=$(cat VERSION)" >> $GITHUB_OUTPUT
+          BUILD=$(grep -E '^APP_BUILD[[:space:]]*=' Config/Version.xcconfig | head -1 | cut -d= -f2 | tr -d ' "')
+          if [ -z "$BUILD" ]; then
+            echo "APP_BUILD missing from Config/Version.xcconfig" >&2
+            exit 1
+          fi
+          echo "BUILD=$BUILD" >> $GITHUB_OUTPUT
           PRODUCT=$(grep -E '^APP_PRODUCT_NAME[[:space:]]*=' Config/Identity.xcconfig | head -1 | cut -d= -f2 | tr -d ' "' )
           if [ -z "$PRODUCT" ]; then
             echo "APP_PRODUCT_NAME missing from Config/Identity.xcconfig" >&2
             exit 1
           fi
           echo "PRODUCT=$PRODUCT" >> $GITHUB_OUTPUT
-          echo "artifact: $PRODUCT-$(cat VERSION).ipa"
+          echo "artifact: $PRODUCT-$VER-$BUILD.ipa"
 
       - name: Download IPA
         uses: actions/download-artifact@v4
@@ -807,9 +878,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.VER }}
-          name: Hermex Plus ${{ steps.version.outputs.VER }}
+          name: Hermex Plus ${{ steps.version.outputs.VER }} (${{ steps.version.outputs.BUILD }})
           body_path: CHANGELOG.md
-          files: ${{ steps.version.outputs.PRODUCT }}-${{ steps.version.outputs.VER }}.ipa
+          files: ${{ steps.version.outputs.PRODUCT }}-${{ steps.version.outputs.VER }}-${{ steps.version.outputs.BUILD }}.ipa
           draft: false
           prerelease: false
         env:
