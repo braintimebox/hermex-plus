@@ -114,8 +114,10 @@ jobs:
           set -euo pipefail
           dd=build/DerivedData
           [ -d "$dd" ] || exit 0
-          rm -rf "$dd/ModuleCache.noindex" "$dd/Index.noindex" "$dd/Logs" \
-                 "$dd/Build/Products" "$dd/SourcePackages/checkouts" || true
+          # ModuleCache stays: Swift decides whether an import changed by looking at
+          # the module cache, and dropping it recompiles every file that imports it.
+          # Index and logs are the only pure-bulk parts.
+          rm -rf "$dd/Index.noindex" "$dd/Logs" "$dd/SourcePackages/checkouts" || true
           echo "DerivedData: $(du -sh "$dd" | cut -f1)"
 
       - name: Save DerivedData
