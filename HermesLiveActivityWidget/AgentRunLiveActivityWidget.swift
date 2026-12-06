@@ -816,17 +816,6 @@ private struct LauncherConfigProvider: AppIntentTimelineProvider {
     }
 }
 
-/// Гасит тап по пустой ячейке: без интента iOS открывает приложение.
-@available(iOS 17.0, *)
-struct LauncherEmptyTileIntent: AppIntent {
-    static let title: LocalizedStringResource = "Empty tile"
-    static let isDiscoverable = false
-
-    func perform() async throws -> some IntentResult {
-        .result()
-    }
-}
-
 /// 2 × 2 — четыре ячейки.
 struct LauncherSmallWidget: Widget {
     var body: some WidgetConfiguration {

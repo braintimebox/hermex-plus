@@ -19,6 +19,15 @@ name: Unsigned IPA
 
 on:
   workflow_dispatch:
+  # Конвейер: сборка стартует сама на push, но только когда меняется код
+  # приложения/расширения или версия. Документация и скрипты сборку не дёргают.
+  push:
+    branches: [fix/4.4.9-testmock]
+    paths:
+      - 'HermesMobile/**'
+      - 'HermesLiveActivityWidget/**'
+      - 'Config/**'
+      - '.github/workflows/unsigned-ipa.yml'
 
 permissions:
   contents: write
