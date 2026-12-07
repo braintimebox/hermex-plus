@@ -107,20 +107,10 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER="" \
             -showBuildTimingSummary
 
-      - name: Trim DerivedData
-        # Only the object files matter for the next incremental build; module caches
-        # and logs are regenerable bulk that would eat the repository cache budget.
-        run: |
-          set -euo pipefail
-          dd=build/DerivedData
-          [ -d "$dd" ] || exit 0
-          # ModuleCache stays: Swift decides whether an import changed by looking at
-          # the module cache, and dropping it recompiles every file that imports it.
-          # Index and logs are the only pure-bulk parts.
-          rm -rf "$dd/Index.noindex" "$dd/Logs" "$dd/SourcePackages/checkouts" || true
-          echo "DerivedData: $(du -sh "$dd" | cut -f1)"
-
       - name: Save DerivedData
+        # Saved whole, untrimmed: every trim variant tested (module cache, products,
+        # checkouts) still produced 437 compilations, so the trim itself is suspect and
+        # the only way to settle it is to keep everything. 843 MB fits the 10 GB budget.
         uses: actions/cache/save@v4
         with:
           path: build/DerivedData
