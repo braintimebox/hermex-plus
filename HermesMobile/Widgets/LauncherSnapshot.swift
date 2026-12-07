@@ -245,7 +245,7 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
         var wroteAny = false
         for container in containers {
             let url = container.appendingPathComponent(Self.layoutFileName(for: key), isDirectory: false)
-            let pointerURL = container.appendingPathComponent(Self.pointerFileName, isDirectory: false)
+            let pointerURL = container.appendingPathComponent(Self.activePointerFileName, isDirectory: false)
             if (try? data.write(to: url, options: .atomic)) != nil,
                (try? pointerData.write(to: pointerURL, options: .atomic)) != nil {
                 wroteAny = true
