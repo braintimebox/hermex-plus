@@ -787,6 +787,10 @@ private func resolvedSlots(_ configuration: LauncherConfigurationIntent,
     var result = Array(LauncherSnapshot.read().slots.prefix(capacity))
     let chosen = Array(configuration.selected.prefix(capacity))
     for (index, entity) in chosen.enumerated() where index < result.count {
+        // «Tile N» — выбор позиции, а не объекта: виджет показывает то, что
+        // стоит в этой ячейке в приложении. Такой выбор появляется, когда
+        // расширение не видит общий контейнер, и он не должен затирать плитку.
+        if entity.id.hasPrefix("slot:") { continue }
         result[index] = LauncherSnapshot.Slot(
             catalogEntry: LauncherCatalog.Entry(id: entity.id, title: entity.title)
         )

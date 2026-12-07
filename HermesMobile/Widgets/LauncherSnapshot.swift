@@ -120,6 +120,19 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
     /// затем выданные подписью. Возвращается первая, к которой есть доступ —
     /// приложение и виджет обязаны сойтись на одном каталоге.
     static func containerURL(in bundle: Bundle = .main) -> URL? {
+        containerURLs(in: bundle).first
+    }
+
+    /// Все группы, к которым реально есть доступ.
+    ///
+    /// Одна группа — не гарантия. При установке через sideload приложение и
+    /// расширение подписываются разными профилями, и выданные им группы могут
+    /// не совпасть: телеметрия показала, что приложение писало в
+    /// `group.08934d3c544485a4.1` (сгенерированная Apple), хотя в Info.plist
+    /// заявлена `group.com.braintimebox.hermexplus`. Расширение в такой
+    /// конфигурации читает пустоту — отсюда «No options available».
+    /// Поэтому пишем во ВСЕ доступные группы, а читаем из той, где файл есть.
+    static func containerURLs(in bundle: Bundle = .main) -> [URL] {
         #if canImport(Darwin)
         var candidates: [String] = []
         if let declared = bundle.object(forInfoDictionaryKey: "HermesAppGroupIdentifier") as? String,
@@ -127,19 +140,21 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
             candidates.append(declared)
         }
         candidates.append(contentsOf: grantedAppGroups(in: bundle).sorted())
-        for group in candidates {
+        var urls: [URL] = []
+        var seen = Set<String>()
+        for group in candidates where seen.insert(group).inserted {
             if let container = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: group
             ) {
-                return container
+                urls.append(container)
             }
         }
-        return nil
+        return urls
         #else
         // App Group containers exist only on Apple platforms. Off-Darwin the model
         // still compiles and behaves (normalisation, coding) — it simply has nowhere
         // to store the file, which is exactly what the unit tests need.
-        return nil
+        return []
         #endif
     }
 
@@ -176,19 +191,22 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
     /// Reads the layout of the server the pointer names; falls back to the legacy
     /// single file so an upgrade does not show an empty Home Screen.
     static func read(in bundle: Bundle = .main) -> LauncherSnapshot {
-        if let pointerURL = pointerURL(in: bundle),
-           let pointerData = try? Data(contentsOf: pointerURL),
-           let pointer = try? JSONDecoder().decode(ActivePointer.self, from: pointerData),
-           let url = fileURL(for: pointer.serverKey, in: bundle),
-           let data = try? Data(contentsOf: url),
-           let decoded = try? JSONDecoder().decode(LauncherSnapshot.self, from: data) {
-            return LauncherSnapshot(slots: decoded.slots)
-        }
+        for container in containerURLs(in: bundle) {
+            let pointerURL = container.appendingPathComponent(activePointerFileName, isDirectory: false)
+            if let pointerData = try? Data(contentsOf: pointerURL),
+               let pointer = try? JSONDecoder().decode(ActivePointer.self, from: pointerData) {
+                let layoutURL = container.appendingPathComponent(layoutFileName(for: pointer.serverKey), isDirectory: false)
+                if let data = try? Data(contentsOf: layoutURL),
+                   let decoded = try? JSONDecoder().decode(LauncherSnapshot.self, from: data) {
+                    return LauncherSnapshot(slots: decoded.slots)
+                }
+            }
 
-        if let legacy = legacyFileURL(in: bundle),
-           let data = try? Data(contentsOf: legacy),
-           let decoded = try? JSONDecoder().decode(LauncherSnapshot.self, from: data) {
-            return LauncherSnapshot(slots: decoded.slots)
+            let legacy = container.appendingPathComponent(fileName, isDirectory: false)
+            if let data = try? Data(contentsOf: legacy),
+               let decoded = try? JSONDecoder().decode(LauncherSnapshot.self, from: data) {
+                return LauncherSnapshot(slots: decoded.slots)
+            }
         }
 
         return LauncherSnapshot()
@@ -200,26 +218,40 @@ struct LauncherSnapshot: Codable, Equatable, Sendable {
 
     /// Writes this layout for `serverKey` and marks that server as the active one,
     /// so the widget always draws the workspace the owner last arranged.
+    ///
+    /// Writes to EVERY granted group: the extension may have been signed with a
+    /// different profile, so a single group is not guaranteed to be the one it
+    /// reads. Success means at least one copy landed.
     @discardableResult
     func write(serverKey: String?, in bundle: Bundle = .main) -> Bool {
         guard let data = try? JSONEncoder().encode(self), data.count <= Self.byteLimit else {
             return false
         }
+        let containers = Self.containerURLs(in: bundle)
+        guard !containers.isEmpty else { return false }
+
         guard let key = serverKey?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
-            guard let legacy = Self.legacyFileURL(in: bundle) else { return false }
-            do { try data.write(to: legacy, options: .atomic); return true } catch { return false }
+            var wroteAny = false
+            for container in containers {
+                let legacy = container.appendingPathComponent(Self.fileName, isDirectory: false)
+                if (try? data.write(to: legacy, options: .atomic)) != nil { wroteAny = true }
+            }
+            return wroteAny
         }
-        guard let url = Self.fileURL(for: key, in: bundle),
-              let pointerURL = Self.pointerURL(in: bundle),
-              let pointerData = try? JSONEncoder().encode(ActivePointer(serverKey: key))
-        else { return false }
-        do {
-            try data.write(to: url, options: .atomic)
-            try pointerData.write(to: pointerURL, options: .atomic)
-            return true
-        } catch {
+
+        guard let pointerData = try? JSONEncoder().encode(ActivePointer(serverKey: key)) else {
             return false
         }
+        var wroteAny = false
+        for container in containers {
+            let url = container.appendingPathComponent(Self.layoutFileName(for: key), isDirectory: false)
+            let pointerURL = container.appendingPathComponent(Self.pointerFileName, isDirectory: false)
+            if (try? data.write(to: url, options: .atomic)) != nil,
+               (try? pointerData.write(to: pointerURL, options: .atomic)) != nil {
+                wroteAny = true
+            }
+        }
+        return wroteAny
     }
 }
 
@@ -252,11 +284,14 @@ struct LauncherCatalog: Codable, Equatable, Sendable {
     }
 
     static func read(in bundle: Bundle = .main) -> LauncherCatalog {
-        guard let url = fileURL(in: bundle),
-              let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode(LauncherCatalog.self, from: data)
-        else { return LauncherCatalog(entries: []) }
-        return decoded
+        for container in LauncherSnapshot.containerURLs(in: bundle) {
+            let url = container.appendingPathComponent(fileName, isDirectory: false)
+            if let data = try? Data(contentsOf: url),
+               let decoded = try? JSONDecoder().decode(LauncherCatalog.self, from: data) {
+                return decoded
+            }
+        }
+        return LauncherCatalog(entries: [])
     }
 
     /// Merge, not replace: different screens know different subsets (the session list
@@ -277,10 +312,15 @@ struct LauncherCatalog: Codable, Equatable, Sendable {
 
     @discardableResult
     func write(in bundle: Bundle = .main) -> Bool {
-        guard let data = try? JSONEncoder().encode(self), data.count <= Self.byteLimit,
-              let url = Self.fileURL(in: bundle)
-        else { return false }
-        do { try data.write(to: url, options: .atomic); return true } catch { return false }
+        guard let data = try? JSONEncoder().encode(self), data.count <= Self.byteLimit else {
+            return false
+        }
+        var wroteAny = false
+        for container in LauncherSnapshot.containerURLs(in: bundle) {
+            let url = container.appendingPathComponent(Self.fileName, isDirectory: false)
+            if (try? data.write(to: url, options: .atomic)) != nil { wroteAny = true }
+        }
+        return wroteAny
     }
 }
 
@@ -336,7 +376,15 @@ struct LauncherSlotQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [LauncherSlotEntity] {
         let known = Dictionary(uniqueKeysWithValues: allEntries().map { ($0.id, $0) })
         return identifiers.compactMap { id in
-            known[id].map { LauncherSlotEntity(id: $0.id, title: $0.title) }
+            if let entry = known[id] {
+                return LauncherSlotEntity(id: entry.id, title: entry.title)
+            }
+            // Позиции из резервного списка: выбор не должен «исчезать» после
+            // сохранения только потому, что каталог недоступен.
+            if id.hasPrefix("slot:"), let index = Int(id.dropFirst("slot:".count)) {
+                return LauncherSlotEntity(id: id, title: "Tile \(index + 1)")
+            }
+            return nil
         }
     }
 
@@ -352,7 +400,17 @@ struct LauncherSlotQuery: EntityQuery {
             let title = LocalizedStringResource(stringLiteral: titles[kind] ?? kind)
             return IntentItemSection(title, items: items)
         }
-        return IntentItemCollection(sections: sections)
+        if !sections.isEmpty { return IntentItemCollection(sections: sections) }
+        // Ни каталога, ни занятых плиток — значит расширение не видит общий
+        // контейнер (sideload подписывает расширение своим профилем, и группа
+        // может быть выдана приложению, но не ему). Показываем позиции: у
+        // раскладки всегда есть слоты, и выбор не должен зависеть от файла.
+        // Пустое меню — худший исход из возможных: оно выглядит как поломка
+        // виджета, хотя ломается только чтение.
+        let slots = (0..<LauncherSnapshot.slotCount).map { index in
+            IntentItem(LauncherSlotEntity(id: "slot:\(index)", title: "Tile \(index + 1)"))
+        }
+        return IntentItemCollection(sections: [IntentItemSection(items: slots)])
     }
 
     func defaultResult() async -> LauncherSlotEntity? { nil }

@@ -49,9 +49,11 @@ actor APIClient {
     /// tail of 172 s. In-flight coalescing cannot help sequential reads, so a short
     /// TTL does: a screen appearing twice in half a minute makes one request.
     /// `switchProfile` invalidates, so the picker never shows a stale active profile.
-    private var profilesCache: ProfilesResponse?
-    private var profilesCacheAt = Date.distantPast
-    private static let profilesTTL: TimeInterval = 30
+    /// Internal, not private: `APIClient+ServerPanels` reads and writes them from
+    /// another file (a private member is file-scoped and the extension cannot see it).
+    var profilesCache: ProfilesResponse?
+    var profilesCacheAt = Date.distantPast
+    static let profilesTTL: TimeInterval = 30
 
     init(
         baseURL: URL,
