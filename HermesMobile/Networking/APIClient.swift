@@ -41,6 +41,18 @@ actor APIClient {
     /// Величина нужна телеметрии: рост означает, что экраны дублируют загрузку.
     private(set) var coalescedGETRequests = 0
 
+    // MARK: - Profiles TTL
+
+    /// Profiles answer "which profiles exist and which one is active". They change
+    /// only on an explicit switch, but five screens read them on every appear —
+    /// telemetry showed 236 requests over 3.5 days on one device, p95 2.3 s and one
+    /// tail of 172 s. In-flight coalescing cannot help sequential reads, so a short
+    /// TTL does: a screen appearing twice in half a minute makes one request.
+    /// `switchProfile` invalidates, so the picker never shows a stale active profile.
+    private var profilesCache: ProfilesResponse?
+    private var profilesCacheAt = Date.distantPast
+    private static let profilesTTL: TimeInterval = 30
+
     init(
         baseURL: URL,
         session: URLSession? = nil,

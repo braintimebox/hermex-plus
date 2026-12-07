@@ -201,7 +201,13 @@ enum ActiveStreamRecoveryState: Equatable {
 final class ChatViewModel {
     // 4.4.30: 500 сообщений = 3.9 МБ и 981 строка — источник 3-4-секундных
     // блокировок main thread (freeze в телеметрии). 200 даёт 1.8 МБ и 353 строки.
-    private static let messagePageLimit = 200
+    // 4.5.34: телеметрия показала, что 200 — всё ещё много: средний ответ
+    // `/api/session` 666 КБ, p95 6.4 с, а экран показывает 8–10 сообщений и
+    // первый кадр ждёт именно сеть (networkMs = 100% времени `session.load`).
+    // 60 покрывает экран с запасом; старое догружается скроллом — своим лимитом,
+    // чтобы листание не подорожало.
+    private static let messagePageLimit = 60
+    private static let olderMessagePageLimit = 120
 
     /// F2: max reasoning characters revealed per cadence tick. Prevents a single
     /// large reasoning block from being flushed as one MainActor layout spike.
@@ -2191,7 +2197,7 @@ final class ChatViewModel {
             let response = try await client.session(
                 id: sessionID,
                 includeMessages: true,
-                messageLimit: Self.messagePageLimit,
+                messageLimit: Self.olderMessagePageLimit,
                 messageBefore: messageBefore
             )
             guard let session = response.session else {

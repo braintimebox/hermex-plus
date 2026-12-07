@@ -108,25 +108,38 @@ extension APIClient {
         )
     }
 
-    func profiles() async throws -> ProfilesResponse {
-        try await send(endpoint: .profiles, method: "GET")
+    func profiles(forceRefresh: Bool = false) async throws -> ProfilesResponse {
+        if !forceRefresh,
+           let cached = profilesCache,
+           Date().timeIntervalSince(profilesCacheAt) < Self.profilesTTL {
+            return cached
+        }
+        let fresh: ProfilesResponse = try await send(endpoint: .profiles, method: "GET")
+        profilesCache = fresh
+        profilesCacheAt = Date()
+        return fresh
     }
 
     func switchProfile(name: String) async throws -> ProfileSwitchResponse {
+        let response: ProfileSwitchResponse
         do {
-            return try await send(
+            response = try await send(
                 endpoint: .switchProfile,
                 method: "POST",
                 body: ProfileSwitchRequest(name: name)
             )
         } catch APIError.http(let statusCode, _) where statusCode == 404 || statusCode == 405 {
             // 4.4.19: WebUI держит переключение на /api/profile/switch.
-            return try await send(
+            response = try await send(
                 endpoint: .switchProfileWebUI,
                 method: "POST",
                 body: ProfileSwitchRequest(name: name)
             )
         }
+        // The active profile just changed, so the cached list is stale by definition.
+        profilesCache = nil
+        profilesCacheAt = .distantPast
+        return response
     }
 
     /// Creates a new profile (`POST /api/profile/create`), mirroring the webui's
