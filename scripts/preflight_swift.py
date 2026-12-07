@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -107,9 +108,25 @@ def main() -> int:
         for line in found:
             print(f"[{target}] {line}", file=sys.stderr if args.quiet else sys.stdout)
     if total == 0 and not args.quiet:
+        pass  # итог печатается ниже, вместе с проверкой ссылок
+
+    # Resolution gate: references to members that do not exist. `.34` and `.35` died on
+    # exactly this (`Self.profilesCache` from another file, `Self.pointerFileName` when
+    # the constant is `activePointerFileName`) and each cost a seven-minute CI run.
+    # A compiler catches it instantly; there is no compiler here, so this does it locally.
+    dangling = subprocess.run(
+        [sys.executable, str(Path(__file__).with_name("check_dangling_symbols.py"))],
+        capture_output=True, text=True,
+    )
+    output = (dangling.stdout or dangling.stderr).strip()
+    if output:
+        print(output, file=sys.stderr if args.quiet else sys.stdout)
+    if dangling.returncode != 0:
+        total += 1
+
+    if total == 0 and not args.quiet:
         print(f"preflight ok ({'; '.join(counts)})")
     return 1 if total else 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
