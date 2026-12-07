@@ -193,6 +193,17 @@ final class ChatPendingActionCoordinator {
             approvalPendingBySession[prompt.sessionID] = nil
             approvalPrompt = nil
             return true
+        } catch APIError.http(let statusCode, _) where statusCode == 400 || statusCode == 404 || statusCode == 405 {
+            // Сервер 0.23.x не знает /api/session/yolo: POST отвечает 400, GET — 404.
+            // Повторять нечего — запрос детерминированно не поддерживается. Снимаем
+            // подсказку (иначе она возвращается после каждой попытки и даёт десятки
+            // записей 400 в телеметрии) и говорим прямо, что режим недоступен: это
+            // свойство сервера, а не сбой сети, и ждать от повтора нечего.
+            isSessionApprovalBypassEnabled = false
+            approvalPendingBySession[prompt.sessionID] = nil
+            approvalPrompt = nil
+            approvalErrorMessage = String(localized: "YOLO mode is not supported by this server.")
+            return false
         } catch {
             approvalErrorMessage = error.localizedDescription
             delegate?.pendingActionCoordinatorDidFailAction(error)
