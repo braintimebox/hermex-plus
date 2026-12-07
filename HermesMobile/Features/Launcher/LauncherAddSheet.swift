@@ -177,7 +177,7 @@ struct LauncherAddSheet: View {
             }
         }
         guard !entries.isEmpty else { return }
-        _ = LauncherCatalog(entries: entries).write()
+        LauncherCatalog.publish(entries)
     }
 
     // MARK: - Row

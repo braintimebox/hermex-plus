@@ -174,7 +174,13 @@ struct SessionListView: View {
                 if launcherStore == nil {
                     launcherStore = LauncherStore(server: server)
                 }
+                publishLauncherCatalogChats()
             }
+            // The widget's own picker ("Edit Widget") reads the catalog from the App
+            // Group and has no network access, so it showed "No options available"
+            // until the user happened to open the add sheet. Publishing whenever the
+            // session roster changes removes that hidden prerequisite.
+            .onChange(of: viewModel.sessions.count) { _, _ in publishLauncherCatalogChats() }
             .sheet(item: $launcherAddSlot) { request in
                 if let launcherStore {
                     LauncherAddSheet(
@@ -778,6 +784,20 @@ struct SessionListView: View {
                 navigationState.clearDestination()
             }
         )
+    }
+
+    /// Publishes the chat roster into the App Group so the widget's system picker has
+    /// something to show. Without it "Edit Widget" reported "No options available",
+    /// because the extension cannot reach the server and only the add sheet ever wrote
+    /// this file.
+    private func publishLauncherCatalogChats() {
+        let entries: [LauncherCatalog.Entry] = viewModel.sessions.compactMap { session in
+            guard let id = session.sessionId, !id.isEmpty else { return nil }
+            let title = (session.title?.isEmpty == false ? session.title! : "Untitled chat")
+            return LauncherCatalog.Entry(id: "chat:\(id)", title: title)
+        }
+        guard !entries.isEmpty else { return }
+        LauncherCatalog.publish(entries)
     }
 
     /// Opens what a launcher tile names. The tile is a shortcut, so this only

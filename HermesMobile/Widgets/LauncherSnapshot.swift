@@ -259,6 +259,22 @@ struct LauncherCatalog: Codable, Equatable, Sendable {
         return decoded
     }
 
+    /// Merge, not replace: different screens know different subsets (the session list
+    /// knows chats, the add sheet knows bots and groups), and the last writer must not
+    /// erase what the other just published. Existing order is kept, new ids are
+    /// appended, and the byte limit still guards the file size.
+    static func publish(_ entries: [Entry], in bundle: Bundle = .main) {
+        guard !entries.isEmpty else { return }
+        var merged = read(in: bundle).entries
+        var seen = Set(merged.map(\.id))
+        for entry in entries where !seen.contains(entry.id) {
+            seen.insert(entry.id)
+            merged.append(entry)
+        }
+        LauncherCatalog(entries: merged).write(in: bundle)
+    }
+
+
     @discardableResult
     func write(in bundle: Bundle = .main) -> Bool {
         guard let data = try? JSONEncoder().encode(self), data.count <= Self.byteLimit,
