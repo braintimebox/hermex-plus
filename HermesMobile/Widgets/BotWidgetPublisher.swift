@@ -22,7 +22,11 @@ import WidgetKit
     }
 
     func publish(_ profiles: [BotProfile], server: URL, connectionID: UUID) {
-        guard let file, let title = serverTitle(server) else { return }
+        guard let file else { return }
+        // A host that is not (yet) in the registry still has to reach the widget: the
+        // configuration chooser reads this snapshot, so returning early here leaves the
+        // widget permanently empty no matter what the user picks.
+        let title = serverTitle(server) ?? server.host ?? String(localized: "Server")
         let key = BotHistoryCache.Scope.key(server)
         let bots = profiles.prefix(BotWidgetSnapshot.maxBotsPerServer).map {
             BotWidgetSnapshot.Bot(profile: $0.id, title: $0.name, avatar: Self.avatarName(serverKey: key, profile: $0, connectionID: connectionID))

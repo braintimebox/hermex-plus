@@ -890,6 +890,14 @@ import UIKit
         await avatarStore.refresh(profiles, connectionID: connection.id, using: client) {
             if wire === client { avatars = avatarStore.images(connectionID: connection.id) }
         }
+        guard wire === client, !Task.isCancelled else { return }
+        // The widget chooser and the widget itself read the App Group snapshot, not the
+        // inbox: without this call the snapshot is never written and every configured bot
+        // resolves to "unavailable".
+        BotWidgetPublisher.shared.publish(profiles, server: connection.address, connectionID: connection.id)
+        await BotWidgetPublisher.shared.renderAvatars(
+            profiles, server: connection.address, connectionID: connection.id,
+            photos: avatarStore.images(connectionID: connection.id))
     }
 
     private func drop(_ client: any BotTransport, error: Error) {
