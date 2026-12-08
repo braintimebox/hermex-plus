@@ -8,6 +8,25 @@
 # Артефакт — тот же формат, что отдаёт GitHub Actions.
 
 workflows:
+  # Дешёвый пробник: проверяет образ и Xcode за ~1 минуту, то есть 0.2% лимита,
+  # вместо 25 минут полной сборки. Запускать его первым, пока сборка не настроена.
+  probe:
+    name: Probe (1 min, no build)
+    instance_type: mac_mini_m2
+    max_build_duration: 10
+    environment:
+      xcode: latest
+    scripts:
+      - name: Machine and Xcode
+        script: |
+          sw_vers -productVersion
+          uname -m
+          sysctl -n machdep.cpu.brand_string
+          xcode-select -p
+          xcodebuild -version
+          xcodebuild -showsdks | head -15
+          swift --version 2>&1 | head -1
+
   ios-unsigned:
     name: Hermex Plus — unsigned IPA
     instance_type: mac_mini_m2
