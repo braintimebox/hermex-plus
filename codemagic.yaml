@@ -1,0 +1,63 @@
+# Codemagic — резервная сборка Hermex Plus без подписи.
+#
+# Зачем: GitHub Actions — основной путь, но он стоит в очереди на macOS-раннере.
+# Codemagic даёт 500 бесплатных минут macOS в месяц и стартует независимо от GitHub.
+#
+# Подпись здесь не делается намеренно: CI в этом проекте собирает неподписанную IPA
+# (`CODE_SIGNING_ALLOWED=NO`), установка идёт через переподпись на устройстве.
+# Артефакт — тот же формат, что отдаёт GitHub Actions.
+
+workflows:
+  ios-unsigned:
+    name: Hermex Plus — unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      vars:
+        SCHEME: HermesMobile
+        CONFIG: Release
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+        - pattern: "fix/*"
+          include: true
+    scripts:
+      - name: Resolve Swift packages
+        script: |
+          xcodebuild -resolvePackageDependencies \
+            -project HermesMobile.xcodeproj \
+            -scheme "$SCHEME"
+      - name: Build for device (no signing)
+        script: |
+          set -o pipefail
+          xcodebuild build \
+            -project HermesMobile.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration "$CONFIG" \
+            -sdk iphoneos \
+            -derivedDataPath "$CM_BUILD_DIR/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -quiet 2>&1 | tee "$CM_BUILD_DIR/xcodebuild.log"
+      - name: Package IPA
+        script: |
+          set -e
+          APP_DIR="$CM_BUILD_DIR/build/Build/Products/$CONFIG-iphoneos"
+          APP=$(find "$APP_DIR" -maxdepth 1 -name "*.app" | head -1)
+          if [ -z "$APP" ]; then
+            echo "не найден .app в $APP_DIR"; ls -la "$APP_DIR" || true; exit 1
+          fi
+          echo "app: $APP"
+          VER=$(cat VERSION 2>/dev/null || echo "0.0.0")
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry "HermexPlus-${VER}-unsigned.ipa" Payload
+          ls -lh "HermexPlus-${VER}-unsigned.ipa"
+    artifacts:
+      - "*.ipa"
+      - "$CM_BUILD_DIR/xcodebuild.log"
