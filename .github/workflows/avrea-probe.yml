@@ -1,0 +1,35 @@
+name: Avrea probe
+
+# Пробник резервного раннера: проверяет, что Avrea подхватывает label и какие
+# инструменты стоят на их macOS. Стоит ~1 минуту, то есть меньше процента
+# месячного кредита, в отличие от полной сборки (20-25 минут).
+#
+# Запуск вручную: Actions → Avrea probe → Run workflow.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: avrea-macos-26-8-vcpu
+    timeout-minutes: 10
+    steps:
+      - name: Where am I
+        run: |
+          echo "runner: ${RUNNER_NAME:-unknown}"
+          echo "os: $(sw_vers -productVersion)"
+          echo "arch: $(uname -m)"
+          echo "cpu: $(sysctl -n machdep.cpu.brand_string)"
+
+      - name: Xcode
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          echo "--- SDKs ---"
+          xcodebuild -showsdks | head -20
+
+      - name: Toolchain used by the project
+        run: |
+          echo "swift: $(swift --version 2>&1 | head -1)"
+          echo "ruby: $(ruby --version 2>&1 | head -1)"
+          echo "python: $(python3 --version 2>&1)"
