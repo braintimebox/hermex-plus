@@ -1,11 +1,11 @@
 # Compile failure
 
-Run: https://github.com/inboxproc/hermes-plus/actions/runs/47586307079
-Commit: 0c83600e5c76ebbb9bc2be76cda62257ae367e40
+Run: https://github.com/braintimebox/hermex-plus-ci/actions/runs/48384882022
+Commit: f9179f21d8b9b5f10b3607b1e8bc0469c210eb2f
 
 ```
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Widgets/LauncherSnapshot.swift:102:26: error: cannot find 'SecTaskCreateFromSelf' in scope
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Widgets/LauncherSnapshot.swift:102:48: error: 'nil' requires a contextual type
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Widgets/LauncherSnapshot.swift:103:27: error: cannot find 'SecTaskCopyValueForEntitlement' in scope
-/Users/runner/work/hermes-plus/hermes-plus/HermesMobile/Widgets/LauncherSnapshot.swift:106:17: error: 'nil' requires a contextual type
+/Users/runner/work/hermex-plus-ci/hermex-plus-ci/HermesMobileTests/ChatHapticsTests.swift:103:41: error: value of type 'ChatStreamState' has no member 'streamingHapticPulseTrigger'
+/Users/runner/work/hermex-plus-ci/hermex-plus-ci/HermesMobileTests/ChatHapticsTests.swift:93:41: error: value of type 'ChatStreamState' has no member 'streamingHapticPulseTrigger'
+/Users/runner/work/hermex-plus-ci/hermex-plus-ci/HermesMobileTests/ChatHapticsTests.swift:95:41: error: value of type 'ChatStreamState' has no member 'streamingHapticPulseTrigger'
+/Users/runner/work/hermex-plus-ci/hermex-plus-ci/HermesMobileTests/ChatHapticsTests.swift:99:41: error: value of type 'ChatStreamState' has no member 'streamingHapticPulseTrigger'
 ```
