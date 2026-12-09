@@ -599,7 +599,7 @@ final class SessionListMutationTests: XCTestCase {
                   ]
                 }
                 """, for: request)
-            case "/api/profile/switch":
+            case "/api/profiles/active":
                 let body = try XCTUnwrap(apiTestJSONBody(from: request))
                 XCTAssertEqual(body["name"] as? String, "work")
                 return apiTestJSONResponse("""
@@ -623,7 +623,7 @@ final class SessionListMutationTests: XCTestCase {
         let didSwitch = await viewModel.switchActiveProfile(workProfile)
 
         XCTAssertTrue(didSwitch)
-        XCTAssertEqual(requestedPaths, ["/api/profiles", "/api/profile/switch"])
+        XCTAssertEqual(requestedPaths, ["/api/profiles", "/api/profiles/active"])
         XCTAssertEqual(viewModel.activeProfileName, "work")
         XCTAssertEqual(viewModel.activeProfileDisplayName, "work")
         XCTAssertEqual(viewModel.activeProfileModel, "claude-sonnet-4-5")
@@ -648,7 +648,7 @@ final class SessionListMutationTests: XCTestCase {
                   ]
                 }
                 """, for: request)
-            case "/api/profile/switch":
+            case "/api/profiles/active":
                 let response = HTTPURLResponse(
                     url: try XCTUnwrap(request.url),
                     statusCode: 500,

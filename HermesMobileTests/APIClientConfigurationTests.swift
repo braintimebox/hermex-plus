@@ -600,7 +600,7 @@ final class APIClientConfigurationTests: APIClientTestCase {
 
     func testSwitchProfileBuildsExpectedBodyAndDecodesResponse() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/profile/switch")
+            XCTAssertEqual(request.url?.path, "/api/profiles/active")
             XCTAssertEqual(request.httpMethod, "POST")
 
             let data = try XCTUnwrap(apiTestBodyData(from: request))

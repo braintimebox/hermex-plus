@@ -19,7 +19,7 @@ final class ChatComposerConfigLoaderTests: APIClientTestCase {
                   ]
                 }
                 """, for: request)
-            case "/api/profile/switch":
+            case "/api/profiles/active":
                 let body = try apiTestJSONBody(from: request)
                 XCTAssertEqual(body["name"] as? String, "work")
                 return apiTestJSONResponse("""
@@ -84,7 +84,7 @@ final class ChatComposerConfigLoaderTests: APIClientTestCase {
         // which endpoints are hit, and that commands comes last.
         XCTAssertEqual(
             Set(requestPaths),
-            Set(["/api/profiles", "/api/profile/switch", "/api/models",
+            Set(["/api/profiles", "/api/profiles/active", "/api/models",
                  "/api/reasoning", "/api/workspaces", "/api/commands"])
         )
         XCTAssertEqual(requestPaths.first, "/api/profiles")

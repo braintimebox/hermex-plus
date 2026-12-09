@@ -10,10 +10,10 @@
 // entries and 8 CURRENT_PROJECT_VERSION entries. A release that bumped one of
 // them produced builds whose About screen, file name and CI artifact disagreed.
 
-APP_VERSION = 4.5.35
+APP_VERSION = 4.5.36
 
 // Monotonic build number in YYYYMMDD.N form: the day plus the build's order
 // within that day. Produced by `python3 scripts/bump-build.py`; two builds of
 // the same APP_VERSION stay distinguishable in the About screen, in the IPA file
 // name and in the GitHub Release title.
-APP_BUILD = 20261209.2
+APP_BUILD = 20261209.3

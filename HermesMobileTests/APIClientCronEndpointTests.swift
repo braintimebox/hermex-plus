@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 final class APIClientCronEndpointTests: APIClientTestCase {
     func testCronsBuildsExpectedPathAndDecodesTolerantJobList() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/crons")
+            XCTAssertEqual(request.url?.path, "/api/cron/jobs")
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertNil(request.url?.query)
 
@@ -300,7 +300,7 @@ final class APIClientCronEndpointTests: APIClientTestCase {
 
     func testCronDeliveryOptionsBuildsExpectedPathAndDecodesTolerantly() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/crons/delivery-options")
+            XCTAssertEqual(request.url?.path, "/api/cron/delivery-targets")
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertNil(request.url?.query)
 

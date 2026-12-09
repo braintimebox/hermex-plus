@@ -472,6 +472,11 @@ enum Endpoint {
 
     var queryItems: [URLQueryItem] {
         switch self {
+        case let .chatStream(streamID), let .chatCancel(streamID), let .chatStreamStatus(streamID):
+            // HERMEX-FORK: отмена и проверка статуса адресуются конкретному стриму.
+            // Без `stream_id` сервер не знает, что отменять, и `cancelChat` уходил
+            // в пустоту: локальный стрим закрывался, но сервер продолжал работу.
+            return [URLQueryItem(name: "stream_id", value: streamID)]
         case let .sessions(includeArchived, archivedLimit):
             // HERMEX-FORK 4.4.8: без параметров сервер отдаёт 20 самых свежих
             // сессий, а cron-сессии новее человеческих — после входа список

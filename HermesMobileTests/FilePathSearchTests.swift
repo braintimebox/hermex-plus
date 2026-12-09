@@ -31,19 +31,26 @@ final class FilePathSearchTests: APIClientTestCase {
     private func listingJSON(for path: String) -> String? {
         switch path {
         case ".":
-            return #"{"path": ".", "entries": [\#(entryJSON("..", path: "..", type: "dir")), \#(entryJSON("escape", path: "escape", type: "symlink", extra: #", "target_outside_workspace": true"#)), \#(entryJSON("src", path: "src", type: "dir")), \#(entryJSON("README.md", path: "README.md", type: "file"))]}"#
+            // 4.4.18: /api/files принимает только абсолютный путь, поэтому узлы
+            // несут полный путь, а корень запрашивается без `path`.
+            return #"{"path": "/root", "entries": [\#(entryJSON("..", path: "/root/..", type: "dir")), \#(entryJSON("escape", path: "/root/escape", type: "symlink", extra: #", "target_outside_workspace": true"#)), \#(entryJSON("src", path: "/root/src", type: "dir")), \#(entryJSON("README.md", path: "/root/README.md", type: "file"))]}"#
         case "src/Chat":
-            return #"{"path": "src/Chat", "entries": [\#(entryJSON("Deep.ipa", path: "src/Chat/Deep.ipa", type: "file")), \#(entryJSON("notes.md", path: "src/Chat/notes.md", type: "file"))]}"#
+            return #"{"path": "/root/src/Chat", "entries": [\#(entryJSON("Deep.ipa", path: "/root/src/Chat/Deep.ipa", type: "file")), \#(entryJSON("notes.md", path: "/root/src/Chat/notes.md", type: "file"))]}"#
         case "src":
-            return #"{"path": "src", "entries": [\#(entryJSON("Chat", path: "src/Chat", type: "dir")), \#(entryJSON("chores.md", path: "src/chores.md", type: "file")), \#(entryJSON("Main.swift", path: "src/Main.swift", type: "file")), \#(entryJSON("My File.swift", path: "src/My File.swift", type: "file"))]}"#
+            return #"{"path": "/root/src", "entries": [\#(entryJSON("Chat", path: "/root/src/Chat", type: "dir")), \#(entryJSON("chores.md", path: "/root/src/chores.md", type: "file")), \#(entryJSON("Main.swift", path: "/root/src/Main.swift", type: "file")), \#(entryJSON("My File.swift", path: "/root/src/My File.swift", type: "file"))]}"#
         default:
             return nil
         }
     }
 
+    /// 4.4.18: `/api/files` принимает только абсолютный путь, поэтому корень
+    /// запрашивается без `path`, а вложенные папки — полным путём. Фикстуры
+    /// адресуются относительно `/root`, и этот ключ переводит одно в другое.
     private func listedPath(in request: URLRequest) -> String {
         let components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)
-        return components?.queryItems?.first { $0.name == "path" }?.value ?? "."
+        let raw = components?.queryItems?.first { $0.name == "path" }?.value ?? "/root"
+        guard raw != "/root", raw.hasPrefix("/root/") else { return "." }
+        return String(raw.dropFirst("/root/".count))
     }
 
     private func makeListingClient(log: RequestLog, failingPaths: Set<String> = []) -> APIClient {
@@ -74,7 +81,7 @@ final class FilePathSearchTests: APIClientTestCase {
         await search.search("", sessionID: "s1", apiClient: makeListingClient(log: log))
 
         XCTAssertEqual(log.listedPaths, ["."])
-        XCTAssertEqual(search.matches.map(\.path), ["src", "README.md"])
+        XCTAssertEqual(search.matches.map(\.path), ["/root/src", "/root/README.md"])
         XCTAssertEqual(search.matches.first?.isDirectory, true)
         XCTAssertFalse(search.isLoading)
     }
@@ -87,8 +94,8 @@ final class FilePathSearchTests: APIClientTestCase {
         await search.search("src/Ch", sessionID: "s1", apiClient: makeListingClient(log: log))
 
         XCTAssertEqual(log.listedPaths, ["src"])
-        XCTAssertEqual(search.matches.map(\.path), ["src/Chat", "src/chores.md"])
-        XCTAssertEqual(search.matches.first?.parentPath, "src")
+        XCTAssertEqual(search.matches.map(\.path), ["/root/src/Chat", "/root/src/chores.md"])
+        XCTAssertEqual(search.matches.first?.parentPath, "/root/src")
     }
 
     @MainActor
@@ -101,7 +108,7 @@ final class FilePathSearchTests: APIClientTestCase {
         await search.search("RE", sessionID: "s1", apiClient: client)
 
         XCTAssertEqual(log.listedPaths, ["."])
-        XCTAssertEqual(search.matches.map(\.path), ["README.md"])
+        XCTAssertEqual(search.matches.map(\.path), ["/root/README.md"])
     }
 
     // MARK: - Containment
@@ -127,7 +134,7 @@ final class FilePathSearchTests: APIClientTestCase {
 
         await search.search("src/", sessionID: "s1", apiClient: makeListingClient(log: log))
 
-        XCTAssertEqual(search.matches.map(\.path), ["src/Chat", "src/chores.md", "src/Main.swift"])
+        XCTAssertEqual(search.matches.map(\.path), ["/root/src/Chat", "/root/src/chores.md", "/root/src/Main.swift"])
         XCTAssertFalse(search.matches.contains { $0.name == "My File.swift" })
     }
 
@@ -184,12 +191,12 @@ final class FilePathSearchTests: APIClientTestCase {
         await fulfillment(of: [rootStarted], timeout: 2)
 
         await search.search("src/Ch", sessionID: "s1", apiClient: client)
-        XCTAssertEqual(search.matches.map(\.path), ["src/Chat", "src/chores.md"])
+        XCTAssertEqual(search.matches.map(\.path), ["/root/src/Chat", "/root/src/chores.md"])
 
         releaseRoot.signal()
         await stale.value
 
-        XCTAssertEqual(search.matches.map(\.path), ["src/Chat", "src/chores.md"])
+        XCTAssertEqual(search.matches.map(\.path), ["/root/src/Chat", "/root/src/chores.md"])
     }
 
     /// A listing already on the wire when the workspace moves belongs to the old
@@ -225,7 +232,7 @@ final class FilePathSearchTests: APIClientTestCase {
         await search.search("", sessionID: "s1", apiClient: client)
 
         XCTAssertEqual(log.listedPaths, [".", "."])
-        XCTAssertEqual(search.matches.map(\.path), ["src", "README.md"])
+        XCTAssertEqual(search.matches.map(\.path), ["/root/src", "/root/README.md"])
     }
 
     /// The confirmation pass reads this as "unanswered", the same as a failed
@@ -309,7 +316,7 @@ final class FilePathSearchTests: APIClientTestCase {
 
         await search.search(".ipa", sessionID: "s1", apiClient: makeListingClient(log: log))
 
-        XCTAssertEqual(search.matches.map(\.path), ["src/Chat/Deep.ipa"])
+        XCTAssertEqual(search.matches.map(\.path), ["/root/src/Chat/Deep.ipa"])
         XCTAssertTrue(log.listedPaths.contains("src/Chat"), "the walk must reach nested folders")
         XCTAssertFalse(search.isLoading)
     }

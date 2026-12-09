@@ -3909,8 +3909,9 @@ final class ChatViewModelSendTests: XCTestCase {
         // to land before asserting on it.
         try await waitUntil { !viewModel.messages.isEmpty }
 
-        XCTAssertEqual(viewModel.messages.count, 50)
-        XCTAssertEqual(viewModel.messages.first?.content, "Cached message 25")
+        // messagePageLimit = 60 (4.4.x): окно греет последние 60 сообщений, не 50.
+        XCTAssertEqual(viewModel.messages.count, 60)
+        XCTAssertEqual(viewModel.messages.first?.content, "Cached message 15")
         XCTAssertEqual(viewModel.messages.last?.content, "Cached message 74")
         XCTAssertTrue(viewModel.isLoading)
         XCTAssertFalse(viewModel.isViewingCachedData)
@@ -6072,7 +6073,7 @@ final class ChatViewModelSendTests: XCTestCase {
                   ]
                 }
                 """, for: request)
-            case "/api/profile/switch":
+            case "/api/profiles/active":
                 let body = try XCTUnwrap(apiTestJSONBody(from: request))
                 XCTAssertEqual(body["name"] as? String, "work")
                 return apiTestJSONResponse("""
@@ -6142,7 +6143,7 @@ final class ChatViewModelSendTests: XCTestCase {
             Set(requestPaths),
             Set([
                 "/api/profiles",
-                "/api/profile/switch",
+                "/api/profiles/active",
                 "/api/models",
                 "/api/reasoning",
                 "/api/workspaces",
@@ -6150,7 +6151,7 @@ final class ChatViewModelSendTests: XCTestCase {
                 "/api/chat/start",
             ])
         )
-        let switchIndex = try XCTUnwrap(requestPaths.firstIndex(of: "/api/profile/switch"))
+        let switchIndex = try XCTUnwrap(requestPaths.firstIndex(of: "/api/profiles/active"))
         let modelsIndex = try XCTUnwrap(requestPaths.firstIndex(of: "/api/models"))
         XCTAssertLessThan(switchIndex, modelsIndex, "the profile switch must settle before the catalog is fetched")
     }
@@ -6418,7 +6419,7 @@ final class ChatViewModelSendTests: XCTestCase {
                 return apiTestJSONResponse(#"{"workspaces":[{"path":"/tmp/workspace"},{"path":"/tmp/saved"}]}"#, for: request)
             case "/api/commands":
                 return apiTestJSONResponse(#"{"commands":[]}"#, for: request)
-            case "/api/profile/switch":
+            case "/api/profiles/active":
                 let response = HTTPURLResponse(
                     url: try XCTUnwrap(request.url),
                     statusCode: 500,
@@ -6451,7 +6452,7 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(viewModel.selectedProfileName, "work")
         XCTAssertEqual(viewModel.selectedModelID, "gpt-5.4")
         XCTAssertEqual(viewModel.selectedWorkspacePath, "/tmp/workspace")
-        XCTAssertEqual(requestPaths.last, "/api/profile/switch")
+        XCTAssertEqual(requestPaths.last, "/api/profiles/active")
         XCTAssertFalse(requestPaths.contains("/api/session/update"))
     }
 
@@ -7687,7 +7688,8 @@ final class ChatViewModelSendTests: XCTestCase {
         XCTAssertEqual(requestQueries.count, 2)
         XCTAssertNil(requestQueries[0]["msg_before"])
         XCTAssertEqual(requestQueries[1]["msg_before"], "2")
-        XCTAssertEqual(requestQueries[1]["msg_limit"], "50")
+        // olderMessagePageLimit = 120 (4.4.x): догрузка идёт крупной страницей.
+        XCTAssertEqual(requestQueries[1]["msg_limit"], "120")
         XCTAssertEqual(viewModel.messages.compactMap(\.content), [
             "Older question",
             "Older answer",
@@ -9393,17 +9395,22 @@ final class ChatViewModelSendTests: XCTestCase {
     private func fileListingJSON(for path: String) -> String? {
         switch path {
         case ".":
-            return #"{"path": ".", "entries": [{"name": "a", "path": "a", "type": "dir", "is_dir": true}]}"#
+            return #"{"path": "/root", "entries": [{"name": "a", "path": "/root/a", "type": "dir", "is_dir": true}]}"#
         case "a":
-            return #"{"path": "a", "entries": [{"name": "b.md", "path": "a/b.md", "type": "file"}, {"name": "c.md", "path": "a/c.md", "type": "file"}]}"#
+            return #"{"path": "/root/a", "entries": [{"name": "b.md", "path": "/root/a/b.md", "type": "file"}, {"name": "c.md", "path": "/root/a/c.md", "type": "file"}]}"#
         default:
             return nil
         }
     }
 
+    /// 4.4.18: `/api/files` принимает только абсолютный путь, поэтому корень
+    /// запрашивается без `path`, а подпапки — полным путём. Фикстуры адресуются
+    /// относительно `/root`, ключ переводит одно в другое.
     private func listedPath(in request: URLRequest) -> String {
         let components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)
-        return components?.queryItems?.first { $0.name == "path" }?.value ?? "."
+        let raw = components?.queryItems?.first { $0.name == "path" }?.value ?? "/root"
+        guard raw != "/root", raw.hasPrefix("/root/") else { return "." }
+        return String(raw.dropFirst("/root/".count))
     }
 
     /// What the composer picked dies with the view model, so a chat re-entered
@@ -9419,13 +9426,13 @@ final class ChatViewModelSendTests: XCTestCase {
             return apiTestJSONResponse(try XCTUnwrap(fileListingJSON(for: path)), for: request)
         }
 
-        XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
+        XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
 
         await viewModel.loadFileChipReferences(draft: "read @a/b.md please")
 
         XCTAssertEqual(listed.values, ["a"])
         XCTAssertTrue(viewModel.fileChipPaths.contains("a/b.md"))
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
+        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
         XCTAssertEqual(viewModel.transcriptRelayoutScrollToken, 1)
     }
 
@@ -9444,7 +9451,7 @@ final class ChatViewModelSendTests: XCTestCase {
         await viewModel.loadFileChipReferences(draft: "see @a/missing.md now")
 
         XCTAssertEqual(listed.values, ["a"])
-        XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "a/missing.md"))
+        XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "/root/a/missing.md"))
         XCTAssertEqual(viewModel.transcriptRelayoutScrollToken, 0)
     }
 
@@ -9460,8 +9467,8 @@ final class ChatViewModelSendTests: XCTestCase {
         await viewModel.loadFileChipReferences(draft: "@a/b.md and @a/c.md together")
 
         XCTAssertEqual(listed.values, ["a"])
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/c.md"))
+        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
+        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "/root/a/c.md"))
     }
 
     /// The confirmation lives on a task the view model owns, so a caller
@@ -9489,7 +9496,7 @@ final class ChatViewModelSendTests: XCTestCase {
         await viewModel.loadFileChipReferences(draft: "@a/b.md here")
 
         XCTAssertEqual(listed.values, ["a"])
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
+        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
     }
 
     /// A listing that failed is not an answer, so the candidate stays open and
@@ -9507,12 +9514,12 @@ final class ChatViewModelSendTests: XCTestCase {
         }
 
         await viewModel.loadFileChipReferences(draft: "@a/b.md here")
-        XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
+        XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
 
         await viewModel.loadFileChipReferences(draft: "@a/b.md here")
 
         XCTAssertEqual(attempts.values, ["a", "a"])
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
+        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
     }
 
     /// The sent bubble draws from the same catalog, so a reference that only
@@ -9550,7 +9557,7 @@ final class ChatViewModelSendTests: XCTestCase {
         await viewModel.loadMessages()
         await viewModel.loadFileChipReferences(draft: "")
 
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
+        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
     }
 
     /// A path the panel just offered is a chip immediately: the listing that
@@ -9565,7 +9572,7 @@ final class ChatViewModelSendTests: XCTestCase {
         }
 
         viewModel.recordFileChipReference("a/b.md")
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
+        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
 
         await viewModel.loadFileChipReferences(draft: "@a/b.md here")
 
@@ -9591,15 +9598,15 @@ final class ChatViewModelSendTests: XCTestCase {
 
         await viewModel.loadFileChipReferences(draft: "@a/b.md here")
         viewModel.recordFileChipReference("a/c.md")
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/c.md"))
+        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
+        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "/root/a/c.md"))
         let scopeBefore = viewModel.fileChipScopeRevision
 
         await viewModel.selectWorkspacePath("/tmp/other")
 
         XCTAssertTrue(viewModel.fileChipPaths.isEmpty)
-        XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
-        XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "a/c.md"))
+        XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
+        XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "/root/a/c.md"))
         XCTAssertGreaterThan(viewModel.fileChipScopeRevision, scopeBefore)
 
         await viewModel.loadFileChipReferences(draft: "@a/b.md here")
@@ -9607,7 +9614,7 @@ final class ChatViewModelSendTests: XCTestCase {
         // The folder is listed again rather than answered from a cache filled
         // against the old root.
         XCTAssertEqual(listed.values, ["a", "a"])
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
+        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
     }
 
     /// A pass still listing the old workspace's folders when the workspace moves
@@ -9655,7 +9662,7 @@ final class ChatViewModelSendTests: XCTestCase {
         await viewModel.loadFileChipReferences(draft: draft)
 
         XCTAssertEqual(listed.values, ["a", "a", "e"])
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
+        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
         XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "e/b.md"))
     }
 
@@ -9722,7 +9729,7 @@ final class ChatViewModelSendTests: XCTestCase {
         await viewModel.loadMessages()
         await viewModel.loadFileChipReferences(draft: "")
         let revisionBefore = viewModel.transcriptRevision
-        XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
+        XCTAssertFalse(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
 
         await viewModel.loadMessages()
 
@@ -9732,7 +9739,7 @@ final class ChatViewModelSendTests: XCTestCase {
 
         await viewModel.loadFileChipReferences(draft: "")
 
-        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "a/b.md"))
+        XCTAssertTrue(viewModel.composerChipCatalog.containsFile(path: "/root/a/b.md"))
     }
 
     private static func ttsUnavailableResponse(for request: URLRequest) -> (HTTPURLResponse, Data) {

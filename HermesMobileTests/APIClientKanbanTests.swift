@@ -304,7 +304,7 @@ final class APIClientKanbanTests: APIClientTestCase {
 
         // 4.2.6 reads the board by polling: the plugin tails events over a WebSocket and
         // there is no SSE route, so this case resolves to `/board` on purpose.
-        XCTAssertEqual(components?.path, "/root/api/plugins/kanban/board")
+        XCTAssertEqual(components?.path, "/root/dash/api/plugins/kanban/board")
         XCTAssertEqual(components?.queryItems, [
             URLQueryItem(name: "board", value: "release board"),
             URLQueryItem(name: "since", value: "42")
@@ -314,7 +314,7 @@ final class APIClientKanbanTests: APIClientTestCase {
     func testCardIdentifiersRemainOneEncodedPathSegment() throws {
         let baseURL = try XCTUnwrap(URL(string: "https://example.test/root"))
         let cardID = "../CARD/1?#"
-        let expectedPrefix = "/root/api/plugins/kanban/tasks/%2E%2E%2FCARD%2F1%3F%23"
+        let expectedPrefix = "/root/dash/api/plugins/kanban/tasks/%2E%2E%2FCARD%2F1%3F%23"
         let endpoints: [(Endpoint, String, [URLQueryItem])] = [
             (
                 .kanbanCardDetail(KanbanCardDetailRequest(cardID: cardID, board: "main")),
@@ -841,8 +841,11 @@ final class APIClientKanbanTests: APIClientTestCase {
         )
         XCTAssertEqual(partialReport.warnings, [.unsupportedStatus("future")])
 
+        // HERMEX-FORK 4.4.9/4.4.10: сервер 0.23.x не отдаёт `changed` и `read_only`
+        // reliably, поэтому их отсутствие больше не нарушение контракта. Нарушение
+        // остаётся одно — пустой снапшот без колонок.
         let incompleteSnapshot = try decoder.decode(KanbanBoardSnapshot.self, from: Data("""
-        {"read_only":false,"columns":[{"name":"triage","tasks":[]}]}
+        {"changed":true,"read_only":false,"columns":[]}
         """.utf8))
         XCTAssertThrowsError(
             try KanbanCompatibilityValidator.validate(

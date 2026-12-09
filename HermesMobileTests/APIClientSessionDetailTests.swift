@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 final class APIClientSessionDetailTests: APIClientTestCase {
     func testSessionRequestBuildsExpectedQuery() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/sessions/abc123/messages")
+            XCTAssertEqual(request.url?.path, "/api/session")
 
             let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
             let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value) })
@@ -83,9 +83,46 @@ final class APIClientSessionDetailTests: APIClientTestCase {
         )
     }
 
+    /// 4.4.19: когда WebUI отвечает 404 (это дашборд, а не WebUI), клиент обязан
+    /// повторить запрос его маршрутом `/api/sessions/{id}/messages` и разобрать
+    /// плоский ответ. Без этого теста fallback молча сломается, а первые запросы
+    /// продолжат «работать» в тестах декодирования.
+    func testSessionFallsBackToDashboardMessagesRouteOn404() async throws {
+        var calls = 0
+        let client = makeClient { request in
+            calls += 1
+            let path = request.url?.path
+            if calls == 1 {
+                XCTAssertEqual(path, "/api/session")
+                let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
+                let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value) })
+                XCTAssertEqual(query["session_id"], "abc123")
+                return apiTestJSONResponse(#"{"detail": "Not Found"}"#, for: request, status: 404)
+            }
+            XCTAssertEqual(calls, 2)
+            XCTAssertEqual(path, "/api/sessions/abc123/messages")
+            let components = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
+            let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value) })
+            XCTAssertEqual(query["limit"], "25")
+            return apiTestJSONResponse("""
+            {
+              "session_id": "abc123",
+              "messages": [
+                {"role": "user", "content": "Hello", "_ts": 1770000000}
+              ]
+            }
+            """, for: request)
+        }
+
+        let response = try await client.session(id: "abc123", includeMessages: true, messageLimit: 25)
+        XCTAssertEqual(calls, 2)
+        XCTAssertEqual(response.session?.sessionId, "abc123")
+        XCTAssertEqual(response.session?.messages?.count, 1)
+    }
+
     func testSessionDecodesPersistedToolCalls() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/sessions/abc123/messages")
+            XCTAssertEqual(request.url?.path, "/api/session")
 
             return apiTestJSONResponse("""
             {
@@ -125,7 +162,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
 
     func testSessionDecodesPersistedAssistantReasoning() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/sessions/abc123/messages")
+            XCTAssertEqual(request.url?.path, "/api/session")
 
             return apiTestJSONResponse("""
             {
@@ -152,7 +189,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
 
     func testSessionDecodesMessageAttachments() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/sessions/abc123/messages")
+            XCTAssertEqual(request.url?.path, "/api/session")
 
             return apiTestJSONResponse("""
             {
@@ -190,7 +227,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
 
     func testSessionDecodesTolerantMessageAttachments() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/sessions/abc123/messages")
+            XCTAssertEqual(request.url?.path, "/api/session")
 
             return apiTestJSONResponse("""
             {
@@ -275,7 +312,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
 
     func testSessionInfersAttachmentsFromAttachedFilesMarkerWhenServerOmitsMetadata() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/sessions/abc123/messages")
+            XCTAssertEqual(request.url?.path, "/api/session")
 
             return apiTestJSONResponse("""
             {
@@ -308,7 +345,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
 
     func testSessionEnrichesLegacyAttachmentNamesFromAttachedFilesMarkerPaths() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/sessions/abc123/messages")
+            XCTAssertEqual(request.url?.path, "/api/session")
 
             return apiTestJSONResponse("""
             {
@@ -345,7 +382,7 @@ final class APIClientSessionDetailTests: APIClientTestCase {
 
     func testSessionDecodesWebUICreatedSessionWithUnexpectedOptionalFieldTypes() async throws {
         let client = makeClient { request in
-            XCTAssertEqual(request.url?.path, "/api/sessions/abc123/messages")
+            XCTAssertEqual(request.url?.path, "/api/session")
 
             return apiTestJSONResponse("""
             {

@@ -88,7 +88,11 @@ class APIClientTestCase: XCTestCase {
     /// been achieved by lowering what callers can ask for.
     func testSessionTimeoutsLeaveRoomForPerRequestOverrides() {
         XCTAssertLessThan(SessionTimeouts.request, SessionTimeouts.resource)
-        XCTAssertGreaterThanOrEqual(SessionTimeouts.resource, 180, "raw file downloads pass 180s explicitly")
+        // 4.4.x: дефолтный resource-таймаут сознательно снижен 300 → 60 — соединение,
+        // умершее без FIN, иначе держит экран пять минут. Скачивание файлов и
+        // генерация сообщения идут через longResource, и вот его нельзя опускать ниже 180.
+        XCTAssertEqual(SessionTimeouts.resource, 60)
+        XCTAssertGreaterThanOrEqual(SessionTimeouts.longResource, 180, "raw file downloads pass 180s explicitly")
     }
 }
 

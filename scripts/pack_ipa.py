@@ -97,6 +97,15 @@ def sync_extension_versions(app_dir, app_plist):
             ext = plistlib.load(handle)
         ext["CFBundleShortVersionString"] = app_plist["CFBundleShortVersionString"]
         ext["CFBundleVersion"] = app_plist["CFBundleVersion"]
+        # An extension only loads when its bundle id sits under the app's, exactly.
+        # Derive it from the app id (which may carry APP_IDENTIFIER_SUFFIX, or a
+        # signer's team suffix) instead of trusting the file: a stale id leaves the
+        # extension silently unregistered — the app installs, the widget never appears.
+        parent = app_plist.get("CFBundleIdentifier")
+        own = ext.get("CFBundleIdentifier") or ""
+        leaf = own.rsplit(".", 1)[-1] if "." in own else "HermesWidgets"
+        if parent:
+            ext["CFBundleIdentifier"] = f"{parent}.{leaf}"
         for key in EXTENSION_KEYS_FROM_APP:
             if key in app_plist:
                 ext[key] = app_plist[key]
