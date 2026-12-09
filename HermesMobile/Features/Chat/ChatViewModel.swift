@@ -1114,12 +1114,33 @@ final class ChatViewModel {
     /// Completion paths (done/cancel/error/interim/snapshot) bypass pacing via
     /// `flushPendingStreamingContent()`, which cancels any scheduled tick.
     private func drainStreamingContentTick() {
+        // HERMEX-FORK: P0.6 — the paced tick *is* the streaming hot path: it runs
+        // every word cadence for the whole response. Only the completion batch was
+        // instrumented before, so a tick that took tens of milliseconds repeated
+        // hundreds of times never showed up as a phase. Measured now, with the
+        // applied quota as context so a slow tick can be tied to its backlog size.
+        let signpost = performanceSignposter.beginInterval("Stream Tick Drain")
+        PhaseTelemetry.shared.begin(.streamTickDrain)
         var didMutate = false
+        var appliedQuota = 0
+        defer {
+            performanceSignposter.endInterval(
+                "Stream Tick Drain",
+                signpost,
+                "mutated=\(didMutate ? 1 : 0, privacy: .public) quota=\(appliedQuota, privacy: .public)"
+            )
+            PhaseTelemetry.shared.end(
+                .streamTickDrain,
+                context: ["mutated": didMutate ? 1 : 0, "quota": appliedQuota]
+            )
+        }
+
         let quota = StreamingWordDrain.drainQuota(
             backlogUnitCount: pendingWordScanner.unitCount,
             cadenceNanoseconds: streamingWordRevealCadenceNanoseconds,
             maxLagNanoseconds: streamingMaxRevealLagNanoseconds
         )
+        appliedQuota = quota
         if flushAssistantTokens(maxWordUnits: quota) {
             didMutate = true
         }
@@ -1788,6 +1809,9 @@ final class ChatViewModel {
             errorMessage = String(localized: "The server did not provide a session ID.")
             return
         }
+        // P0.3: capture the identity this load belongs to. Every write below happens
+        // after an `await`, and the user may switch sessions in that window.
+        let expectedSessionID = sessionID
 
         resetPendingStreamingContentBuffers()
         latestServerLoadHadAssistantResponseAfterLatestUser = false
@@ -1796,7 +1820,13 @@ final class ChatViewModel {
         errorMessage = nil
         cacheErrorMessage = nil
         lastError = nil
-        defer { isLoading = false }
+        defer {
+            // P0.3: the deferred clear belongs to THIS load. Without the identity
+            // check a load that finished for session A would clear the spinner of
+            // session B — which is exactly the "spinner disappears, transcript
+            // empty" report.
+            if self.sessionID == expectedSessionID { isLoading = false }
+        }
 
         // Cache-first render (#289): capture the pre-reload window *before* painting
         // any cached transcript, so the network reconcile below replaces it cleanly
@@ -1822,6 +1852,10 @@ final class ChatViewModel {
         do {
             let networkStart = Date()
             let (response, loadAttempts) = try await clientSessionWithRetry(sessionID: sessionID)
+            // P0.3: the fetch can outlive the session it was started for. Without
+            // this guard the response for session A is merged into session B's
+            // transcript — duplicated history, then a scroll jump.
+            guard self.sessionID == expectedSessionID, !Task.isCancelled else { return }
             let networkMs = Int(Date().timeIntervalSince(networkStart) * 1000)
             let session = response.session
             let loadedMessages = session?.messages ?? []
@@ -1890,6 +1924,9 @@ final class ChatViewModel {
                 )
             }
             applyCompressionAnchorMetadata(from: session)
+            // P0.3: last checkpoint before the transcript is replaced. Cache reads
+            // and merges above can yield, so re-check identity here too.
+            guard self.sessionID == expectedSessionID, !Task.isCancelled else { return }
             HeavyOperationTracker.begin("applyReloadedMessages")
             applyReloadedMessages(
                 reloadedMessages,
@@ -1946,6 +1983,10 @@ final class ChatViewModel {
                 )
             )
         } catch {
+            // P0.3: an error raised for a session the user already left must not
+            // paint an error banner (or fall back to cache) over the session they
+            // are now looking at.
+            guard self.sessionID == expectedSessionID else { return }
             lastError = error
             latestServerLoadHadAssistantResponseAfterLatestUser = false
             if CacheFallbackPolicy.shouldUseCache(for: error), let modelContext {
@@ -4937,7 +4978,7 @@ final class ChatViewModel {
                 CacheStore.sessionWriteQueue.async { [weak self] in
                     let bgContext = ModelContext(container)
                     do {
-                        try CacheStore.cacheSession(forkedSession, serverURL: serverURL, in: bgContext)
+                        try CacheStore.cacheSession(forkedSession, serverURL: serverURL, profile: forkedSession.profile, in: bgContext)
                     } catch {
                         let message = error.localizedDescription
                         HermexLogger.shared.log(type: "error", message: "cache write: \(message)")

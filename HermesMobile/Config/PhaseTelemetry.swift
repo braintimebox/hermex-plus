@@ -24,6 +24,12 @@ struct PhaseAggregator {
     /// A phase that carries an `#920` signpost interval.
     enum Phase: String, CaseIterable {
         case streamBatchApply = "Stream Batch Apply"
+        /// HERMEX-FORK: P0.6 — the paced tick that drains a word-cadence quota
+        /// (`drainStreamingContentTick`) used to be uninstrumented: only the
+        /// completion batch (`flushPendingStreamingContent`) produced a reading, so
+        /// a slow tick during a long stream was invisible. It gets its own phase so
+        /// tick cost can be separated from completion-batch cost.
+        case streamTickDrain = "Stream Tick Drain"
         case transcriptApply = "Transcript Apply"
         case markdownParse = "Markdown Parse"
         case cacheRead = "Cache Read"

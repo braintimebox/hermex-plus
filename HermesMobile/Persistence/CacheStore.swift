@@ -150,6 +150,7 @@ enum CacheStore {
     static func cacheSessions(
         _ sessions: [SessionSummary],
         serverURL: URL,
+        profile: String? = nil,
         in context: ModelContext,
         cachedAt: Date = Date()
     ) throws {
@@ -172,10 +173,16 @@ enum CacheStore {
         let cacheableSessions = sessions.filter {
             $0.archived != true && !($0.sessionId ?? "").isEmpty
         }
-        let freshKeys = Set(cacheableSessions.map { session -> String in
-            let sessionID = session.sessionId ?? session.id
-            return CachedSession.cacheKey(serverURLString: serverURLString, sessionID: sessionID)
-        })
+        // P0.5: normalize once — an empty profile string is "no profile", not a key.
+        let scopedProfile = profile.flatMap { $0.isEmpty ? nil : $0 }
+        func cacheKey(for session: SessionSummary) -> String {
+            CachedSession.cacheKey(
+                serverURLString: serverURLString,
+                sessionID: session.sessionId ?? session.id,
+                profile: scopedProfile
+            )
+        }
+        let freshKeys = Set(cacheableSessions.map(cacheKey(for:)))
 
         // HERMEX-FORK 4.4.29: здесь был N+1 — `cachedSession(cacheKey:)` делал
         // отдельный fetch на КАЖДУЮ сессию (100 строк = ~101 запрос к SwiftData),
@@ -193,18 +200,29 @@ enum CacheStore {
         )
 
         for session in cacheableSessions {
-            let sessionID = session.sessionId ?? session.id
-            let cacheKey = CachedSession.cacheKey(serverURLString: serverURLString, sessionID: sessionID)
-            if let cachedSession = byKey[cacheKey] {
+            let key = cacheKey(for: session)
+            if let cachedSession = byKey[key] {
                 cachedSession.apply(session, cachedAt: cachedAt)
+            } else if let adopted = Self.adoptLegacyRow(
+                sessionID: session.sessionId ?? session.id,
+                serverURLString: serverURLString,
+                profile: scopedProfile,
+                byKey: &byKey
+            ) {
+                adopted.apply(session, cachedAt: cachedAt)
             } else {
                 let inserted = CachedSession(serverURLString: serverURLString, session: session, cachedAt: cachedAt)
                 context.insert(inserted)
-                byKey[cacheKey] = inserted
+                byKey[key] = inserted
             }
         }
 
-        for (cacheKey, cachedSession) in byKey where !freshKeys.contains(cacheKey) {
+        // P0.5: sweep ONLY the rows of the profile that was just synced. Before the
+        // profile entered the key this loop deleted every key it did not see, which
+        // was harmless; now that other profiles own other keys, an unscoped sweep
+        // would wipe their cache on every refresh of this profile's list.
+        for (key, cachedSession) in byKey where !freshKeys.contains(key) {
+            guard (cachedSession.profile ?? "") == (scopedProfile ?? "") else { continue }
             context.delete(cachedSession)
         }
 
@@ -217,6 +235,7 @@ enum CacheStore {
     static func cacheSession(
         _ session: SessionSummary,
         serverURL: URL,
+        profile: String? = nil,
         in context: ModelContext,
         cachedAt: Date = Date()
     ) throws {
@@ -231,14 +250,29 @@ enum CacheStore {
         }
 
         let serverURLString = serverURL.absoluteString
-        let cacheKey = CachedSession.cacheKey(serverURLString: serverURLString, sessionID: sessionID)
+        // P0.5: prefer the caller's profile (the list knows which profile it synced),
+        // fall back to the one the server put on the row.
+        let scopedProfile = (profile.flatMap { $0.isEmpty ? nil : $0 })
+            ?? (session.profile.flatMap { $0.isEmpty ? nil : $0 })
+        let cacheKey = CachedSession.cacheKey(
+            serverURLString: serverURLString,
+            sessionID: sessionID,
+            profile: scopedProfile
+        )
+        let existing = try cachedSession(cacheKey: cacheKey, in: context)
+            ?? adoptLegacySession(
+                sessionID: sessionID,
+                serverURLString: serverURLString,
+                profile: scopedProfile,
+                in: context
+            )
 
         if session.archived == true {
-            if let cachedSession = try cachedSession(cacheKey: cacheKey, in: context) {
-                context.delete(cachedSession)
+            if let existing {
+                context.delete(existing)
             }
-        } else if let cachedSession = try cachedSession(cacheKey: cacheKey, in: context) {
-            cachedSession.apply(session, cachedAt: cachedAt)
+        } else if let existing {
+            existing.apply(session, cachedAt: cachedAt)
         } else {
             context.insert(CachedSession(serverURLString: serverURLString, session: session, cachedAt: cachedAt))
         }
@@ -474,6 +508,60 @@ enum CacheStore {
         for message in messagesToEvict {
             context.delete(message)
         }
+    }
+
+    /// P0.5: rows written by builds that predate the profile-scoped key still carry
+    /// the legacy `server|session|<id>` key. Renaming the key in place keeps the
+    /// cache-first render working across the upgrade; inserting a fresh row instead
+    /// would leave the legacy row to linger until TTL (7 days) and serve the wrong
+    /// profile in the meantime.
+    private static func adoptLegacySession(
+        sessionID: String,
+        serverURLString: String,
+        profile: String?,
+        in context: ModelContext
+    ) throws -> CachedSession? {
+        let legacyKey = CachedSession.cacheKey(serverURLString: serverURLString, sessionID: sessionID)
+        let newKey = CachedSession.cacheKey(
+            serverURLString: serverURLString,
+            sessionID: sessionID,
+            profile: profile
+        )
+        guard newKey != legacyKey, let row = try cachedSession(cacheKey: legacyKey, in: context) else {
+            return nil
+        }
+        // A row that already declares a different profile is not ours to adopt.
+        if let rowProfile = row.profile, !rowProfile.isEmpty, let profile, rowProfile != profile {
+            return nil
+        }
+        row.cacheKey = newKey
+        return row
+    }
+
+    /// Dictionary-backed twin of `adoptLegacySession` used by the bulk writer, which
+    /// already holds every row of the server in `byKey` and must not re-fetch.
+    private static func adoptLegacyRow(
+        sessionID: String,
+        serverURLString: String,
+        profile: String?,
+        byKey: inout [String: CachedSession]
+    ) -> CachedSession? {
+        let legacyKey = CachedSession.cacheKey(serverURLString: serverURLString, sessionID: sessionID)
+        let newKey = CachedSession.cacheKey(
+            serverURLString: serverURLString,
+            sessionID: sessionID,
+            profile: profile
+        )
+        guard newKey != legacyKey, let row = byKey.removeValue(forKey: legacyKey) else {
+            return nil
+        }
+        if let rowProfile = row.profile, !rowProfile.isEmpty, let profile, rowProfile != profile {
+            byKey[legacyKey] = row
+            return nil
+        }
+        row.cacheKey = newKey
+        byKey[newKey] = row
+        return row
     }
 
     /// NOT MainActor-isolated — pure SwiftData lookup on the caller's context.

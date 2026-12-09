@@ -46,7 +46,11 @@ final class CachedSession {
 
     init(serverURLString: String, session: SessionSummary, cachedAt: Date = Date()) {
         let sessionID = session.sessionId ?? session.id
-        self.cacheKey = Self.cacheKey(serverURLString: serverURLString, sessionID: sessionID)
+        self.cacheKey = Self.cacheKey(
+            serverURLString: serverURLString,
+            sessionID: sessionID,
+            profile: session.profile
+        )
         self.serverURLString = serverURLString
         self.sessionID = sessionID
         self.cachedAt = cachedAt
@@ -54,8 +58,16 @@ final class CachedSession {
         apply(session, cachedAt: cachedAt)
     }
 
-    static func cacheKey(serverURLString: String, sessionID: String) -> String {
-        "\(serverURLString)|session|\(sessionID)"
+    /// P0.5: the profile is part of the key. Two profiles on the same gateway can
+    /// mint the same `session_id` (the server names sessions per profile), and a
+    /// server-only key made the second profile read the first profile's row.
+    /// `profile == nil` keeps the legacy format so rows written by older builds are
+    /// still addressable — `CacheStore` adopts them in place instead of duplicating.
+    static func cacheKey(serverURLString: String, sessionID: String, profile: String? = nil) -> String {
+        guard let profile, !profile.isEmpty else {
+            return "\(serverURLString)|session|\(sessionID)"
+        }
+        return "\(serverURLString)|session|\(profile)|\(sessionID)"
     }
 
     func apply(_ session: SessionSummary, cachedAt: Date = Date()) {

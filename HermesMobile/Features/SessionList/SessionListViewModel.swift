@@ -1847,8 +1847,10 @@ final class SessionListViewModel {
     /// consistency is part of the contract. `await` suspends the main actor, it does
     /// not hold it, so the UI still never blocks on the write itself.
     private func cacheSessionAwaited(_ session: SessionSummary, modelContext: ModelContext?) async {
+        // P0.5: the list knows which profile it synced; the key is scoped by it.
+        let profile = activeProfileName
         await cacheWriteAwaited { serverURL, context in
-            try CacheStore.cacheSession(session, serverURL: serverURL, in: context)
+            try CacheStore.cacheSession(session, serverURL: serverURL, profile: profile, in: context)
         } container: {
             modelContext?.container
         }
@@ -1856,8 +1858,9 @@ final class SessionListViewModel {
 
     /// The `sessions` twin of `cacheSessionAwaited`.
     private func cacheSessionsAwaited(_ sessions: [SessionSummary], modelContext: ModelContext?) async {
+        let profile = activeProfileName
         await cacheWriteAwaited { serverURL, context in
-            try CacheStore.cacheSessions(sessions, serverURL: serverURL, in: context)
+            try CacheStore.cacheSessions(sessions, serverURL: serverURL, profile: profile, in: context)
         } container: {
             modelContext?.container
         }
