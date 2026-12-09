@@ -162,6 +162,10 @@ struct SettingsView: View {
                     SettingsDivider()
 
                     AppIconSettingsSection()
+
+                    SettingsDivider()
+
+                    WidgetDiagnosticsSection()
                 }
 
                 SettingsCard(title: String(localized: "Interaction")) {
@@ -2906,5 +2910,49 @@ private struct LauncherPreviewHost: View {
         .onAppear {
             if store == nil { store = LauncherStore(server: server) }
         }
+    }
+}
+
+/// Отвечает на один вопрос: видит ли приложение общую папку, из которой читает
+/// виджет. Без этого экрана пустые плитки и мёртвый «Choose» не отличить от
+/// подписи без App Group — а именно это и решает, чинится проблема кодом или нет.
+private struct WidgetDiagnosticsSection: View {
+    @State private var lines: [String] = []
+
+    var body: some View {
+        SettingsCard(title: String(localized: "Widget data")) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(lines, id: \.self) { line in
+                    Text(line)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                Button(String(localized: "Refresh")) { refresh() }
+                    .font(.footnote)
+            }
+            SettingsFootnote(String(localized: "If containers is 0, the widget cannot show tiles: the app has no access to the shared folder."))
+        }
+        .task { refresh() }
+    }
+
+    private func refresh() {
+        let groups = LauncherSnapshot.grantedAppGroups()
+        let containers = LauncherSnapshot.containerURLs()
+        let snapshot = LauncherSnapshot.read()
+        let filled = snapshot.slots.compactMap { $0 }.count
+        let catalog = LauncherCatalog.read()
+
+        var out: [String] = []
+        out.append("containers: \(containers.count)")
+        out.append("groups: \(groups.isEmpty ? "none" : groups.joined(separator: ", "))")
+        out.append("snapshot: \(filled)/\(LauncherSnapshot.slotCount) tiles")
+        out.append("catalog: \(catalog.entries.count) entries")
+        if let url = LauncherCatalog.fileURL(),
+           let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int {
+            out.append("catalog file: \(size) B")
+        } else {
+            out.append("catalog file: missing")
+        }
+        lines = out
     }
 }
