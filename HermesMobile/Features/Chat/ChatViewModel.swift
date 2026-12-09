@@ -2512,12 +2512,21 @@ final class ChatViewModel {
     ) -> [ChatMessage] {
         guard !current.isEmpty else { return reloaded }
 
+        // HERMEX-FORK P0.7 (4.5.35): the merge was one opaque block in the
+        // logs, so "Transcript Apply p95 718 ms" could not be attributed to
+        // either building the index or the per-row Equatable. Split the two
+        // (mapMs / cmpMs) — they have different fixes: the index is O(N) hash
+        // inserts, the comparison is O(N × bytes) because synthesized `==`
+        // walks content, reasoning and the toolCalls JSON tree.
+        let mapStart = Date()
         var currentByID: [String: ChatMessage] = [:]
         currentByID.reserveCapacity(current.count)
         for message in current {
             currentByID[message.id] = message
         }
+        let mapMs = Int(Date().timeIntervalSince(mapStart) * 1000)
 
+        let compareStart = Date()
         var merged = reloaded
         for index in merged.indices {
             let reloadedMessage = merged[index]
@@ -2525,6 +2534,16 @@ final class ChatViewModel {
                existing == reloadedMessage {
                 merged[index] = existing
             }
+        }
+        let compareMs = Int(Date().timeIntervalSince(compareStart) * 1000)
+
+        if mapMs + compareMs > 50 {
+            HermexLogger.shared.log(
+                type: "event",
+                screen: "ChatView",
+                message: "identityPreservingMerge split",
+                extras: ["mapMs": mapMs, "cmpMs": compareMs, "count": current.count]
+            )
         }
         return merged
     }

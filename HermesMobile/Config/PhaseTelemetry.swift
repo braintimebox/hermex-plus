@@ -93,7 +93,20 @@ struct PhaseAggregator {
         self.bucketCapacity = max(1, bucketCapacity)
     }
 
+    /// HERMEX-FORK P0.7 (4.5.35): a sample that starts before the app is
+    /// suspended and finishes after it resumes measures the wall clock of a
+    /// background stay, not work. On 4.5.8 `Transcript Apply` reported
+    /// max 378 451 ms and `Transcript Row Build` 203 866 ms — six minutes of
+    /// "apply" is not a slow apply, it is a suspended process. Such samples
+    /// are counted as dropped instead of entering the histogram: `max` stays a
+    /// real worst case and p95 stops depending on whether the phone was locked.
+    static let staleSampleThresholdMs: Double = 10_000
+
     mutating func record(_ phase: Phase, milliseconds: Double, context: [String: Int] = [:]) {
+        if milliseconds > Self.staleSampleThresholdMs {
+            dropped[phase, default: 0] += 1
+            return
+        }
         var bucket = samples[phase] ?? []
         if bucket.count >= bucketCapacity {
             dropped[phase, default: 0] += 1
@@ -199,7 +212,14 @@ final class PhaseTelemetry {
             return
         }
         let elapsed = (now() - start) * 1000
-        aggregator.record(phase, milliseconds: elapsed, context: context)
+        // HERMEX-FORK P0.7 (4.5.35): "cold" separates the first 20 s after
+        // process start from steady state — open-session p95 mixed both and
+        // made the 6.4 s cold open look like the warm number.
+        var endContext = context
+        if elapsed <= PhaseAggregator.staleSampleThresholdMs, endContext["cold"] == nil {
+            endContext["cold"] = ProcessInfo.processInfo.systemUptime < 20 ? 1 : 0
+        }
+        aggregator.record(phase, milliseconds: elapsed, context: endContext)
         let timestamp = now()
         var due: [PhaseAggregator.Snapshot] = []
         if timestamp - windowStartedAt >= flushInterval {
