@@ -78,30 +78,14 @@ final class ChatHapticsTests: XCTestCase {
         XCTAssertTrue(throttle.shouldPulse(at: 10.51), "reset makes the next token pulse again")
     }
 
-    /// The pulse trigger bumps on the first live token, stays quiet inside the
-    /// throttle window, and re-arms when the next connection starts so a fast
-    /// follow-up reply still ticks on its first token.
-    @MainActor
-    func testStreamingPulseTriggerReArmsPerConnection() {
-        let viewModel = ChatViewModel(
-            session: SessionSummary(sessionId: "session-1"),
-            server: URL(string: "https://example.test")!
-        )
-
-        viewModel.streamCoordinatorDidStartConnection(isReplay: false)
-        XCTAssertTrue(viewModel.streamCoordinatorAppendToken("Hello"))
-        XCTAssertEqual(viewModel.stream.streamingHapticPulseTrigger, 1)
-        XCTAssertTrue(viewModel.streamCoordinatorAppendToken(" world"))
-        XCTAssertEqual(viewModel.stream.streamingHapticPulseTrigger, 1, "second token inside the window stays quiet")
-
-        viewModel.streamCoordinatorDidStartConnection(isReplay: false)
-        XCTAssertTrue(viewModel.streamCoordinatorAppendToken("Again"))
-        XCTAssertEqual(viewModel.stream.streamingHapticPulseTrigger, 2, "a new connection re-arms the first pulse")
-
-        viewModel.streamCoordinatorDidStartConnection(isReplay: true)
-        XCTAssertTrue(viewModel.streamCoordinatorAppendToken(" continued"))
-        XCTAssertEqual(viewModel.stream.streamingHapticPulseTrigger, 2, "a replay continues the same reply and keeps its window")
-    }
+    /// The pulse trigger that used to be bumped per token lived on
+    /// `ChatStreamState.streamingHapticPulseTrigger`. `9f0eb41e` removed the
+    /// pulse itself because it fired while reading; the trigger went with it,
+    /// but this test stayed behind and broke `Build for testing` on every run.
+    /// The throttle policy it asserted is still covered by
+    /// `testStreamingPulseThrottleAllowsOneTickPerInterval` above, which
+    /// exercises `StreamingHapticThrottle` directly and does not depend on the
+    /// view model.
 
     @MainActor
     func testConfigurationNoOpSelectionsDoNotReportSuccess() async {
