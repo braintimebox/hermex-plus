@@ -174,7 +174,7 @@ struct SessionListView: View {
                 if launcherStore == nil {
                     launcherStore = LauncherStore(server: server)
                 }
-                publishLauncherCatalogChats()
+                await publishLauncherCatalog()
             }
             // The widget's own picker ("Edit Widget") reads the catalog from the App
             // Group and has no network access, so it showed "No options available"
@@ -790,6 +790,34 @@ struct SessionListView: View {
     /// something to show. Without it "Edit Widget" reported "No options available",
     /// because the extension cannot reach the server and only the add sheet ever wrote
     /// this file.
+    /// Publishes every openable object — chats, bots and groups — into the App Group.
+    ///
+    /// The widget's own picker reads this file and has no network. Publishing only
+    /// chats left it with a half-empty list, and bots/groups appeared there only
+    /// after the user happened to open the add sheet.
+    private func publishLauncherCatalog() async {
+        var entries: [LauncherCatalog.Entry] = viewModel.sessions.compactMap { session in
+            guard let id = session.sessionId, !id.isEmpty else { return nil }
+            let title = (session.title?.isEmpty == false ? session.title! : "Untitled chat")
+            return LauncherCatalog.Entry(id: "chat:\(id)", title: title)
+        }
+
+        let inbox = BotInbox(server: server)
+        inbox.scope = .all
+        await inbox.open()
+        if inbox.connection != nil {
+            for profile in inbox.profiles {
+                entries.append(LauncherCatalog.Entry(id: "bot:\(profile.id)", title: profile.name))
+            }
+            for room in inbox.rooms {
+                entries.append(LauncherCatalog.Entry(id: "group:\(room.id)", title: room.name))
+            }
+        }
+
+        guard !entries.isEmpty else { return }
+        LauncherCatalog.publish(entries)
+    }
+
     private func publishLauncherCatalogChats() {
         let entries: [LauncherCatalog.Entry] = viewModel.sessions.compactMap { session in
             guard let id = session.sessionId, !id.isEmpty else { return nil }

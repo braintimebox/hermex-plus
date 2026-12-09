@@ -832,7 +832,7 @@ private struct LauncherConfigProvider: AppIntentTimelineProvider {
             slots: resolvedSlots(configuration, family: context.family),
             family: context.family
         )
-        return Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(15 * 60)))
+        return Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(2 * 60 * 60)))
     }
 }
 

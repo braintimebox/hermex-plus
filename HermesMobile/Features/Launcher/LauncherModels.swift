@@ -330,6 +330,10 @@ final class LauncherStore {
             .filter { (0..<Self.capacity).contains($0.slot) }
             .sorted { $0.slot < $1.slot }
             .filter { seen.insert($0.slot).inserted }
+        // Публикуем сразу после загрузки, а не только при изменении раскладки.
+        // Без этого файл снапшота не существует до первого редактирования — и
+        // виджет на чистой установке рисует пустую сетку, хотя раскладка есть.
+        publishWidgetSnapshot()
         HermexLogger.shared.log(
             type: "launcher.store", screen: "launcher",
             message: "layout loaded",
