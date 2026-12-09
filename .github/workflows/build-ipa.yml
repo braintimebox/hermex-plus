@@ -680,6 +680,16 @@ jobs:
           # Process substitution is available in 3.2, and the loop stays in the
           # current shell so `exit 1` still fails the step.
           found=0
+          # This pipeline builds with CODE_SIGNING_ALLOWED=NO, so nothing in the
+          # archive is signed — requiring _CodeSignature here made the step fail
+          # on every single run while the IPA itself was fine. Signing is the
+          # installer's job (SideStore/AltStore/Xcode re-sign on device), so for
+          # an unsigned archive the signature checks become warnings.
+          unsigned=0
+          if [[ ! -d "${app}/_CodeSignature" ]]; then
+            unsigned=1
+            echo "unsigned archive: signature checks relaxed" >> "${GITHUB_STEP_SUMMARY}"
+          fi
           while IFS= read -r appex; do
             [[ -n "${appex}" ]] || continue
             found=$((found + 1))
@@ -690,15 +700,18 @@ jobs:
               echo "::error::${name} has no executable at ${binary}"
               exit 1
             fi
-            if [[ ! -d "${appex}/_CodeSignature" ]]; then
-              echo "::error::${name} is not signed — iOS will refuse to load it."
-              exit 1
+            if [[ "${unsigned}" -eq 0 ]]; then
+              if [[ ! -d "${appex}/_CodeSignature" ]]; then
+                echo "::error::${name} is not signed while the app is — iOS will refuse to load it."
+                exit 1
+              fi
+              if ! codesign --verify --strict "${appex}" 2>/dev/null; then
+                echo "::error::${name} signature does not verify."
+                exit 1
+              fi
             fi
-            if ! codesign --verify --strict "${appex}" 2>/dev/null; then
-              echo "::error::${name} signature does not verify."
-              exit 1
-            fi
-            echo "- \`${name}\` — ${point}, $(du -sh "$appex" | cut -f1), signed"
+            if [[ "${unsigned}" -eq 0 ]]; then seal="signed"; else seal="unsigned (installer signs on device)"; fi
+            echo "- \`${name}\` — ${point}, $(du -sh "$appex" | cut -f1), ${seal}"
             echo "- \`${name}\` — ${point}" >> "${GITHUB_STEP_SUMMARY}"
           done < <(find "${app}/PlugIns" -maxdepth 1 -name '*.appex' -type d 2>/dev/null || true)
 
