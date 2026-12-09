@@ -6,10 +6,14 @@
 # Подпись здесь не делается намеренно: CI в этом проекте собирает неподписанную IPA
 # (`CODE_SIGNING_ALLOWED=NO`), установка идёт через переподпись на устройстве.
 # Артефакт — тот же формат, что отдаёт GitHub Actions.
+#
+# Шаги повторяют `.github/workflows/build-ipa.yml`, чтобы резервная сборка давала
+# тот же продукт, а не «похожий»: generic/platform=iOS, те же compile caches,
+# locate .app → проверка версии и расширений → Payload + zip.
 
 workflows:
   # Дешёвый пробник: проверяет образ и Xcode за ~1 минуту, то есть 0.2% лимита,
-  # вместо 25 минут полной сборки. Запускать его первым, пока сборка не настроена.
+  # вместо 10–20 минут полной сборки. Запускать его первым, пока сборка не настроена.
   probe:
     name: Probe (1 min, no build)
     instance_type: mac_mini_m2
@@ -36,6 +40,12 @@ workflows:
       vars:
         SCHEME: HermesMobile
         CONFIG: Release
+    # Между сборками сохраняются SPM-кэш и DerivedData: повторный прогон не
+    # резолвит пакеты заново и компилирует только изменённое.
+    cache:
+      cache_paths:
+        - $HOME/Library/Caches/org.swift.swiftpm
+        - $CM_BUILD_DIR/DerivedData
     triggering:
       events:
         - push
@@ -45,6 +55,14 @@ workflows:
         - pattern: "fix/*"
           include: true
     scripts:
+      - name: Verify scheme exists
+        # Падает за секунды, а не через десять минут компиляции: без схемы
+        # остальные шаги бессмысленны, а ждать их бесплатно не получится.
+        script: |
+          set -e
+          xcodebuild -list -project HermesMobile.xcodeproj | sed -n '1,40p'
+          xcodebuild -list -project HermesMobile.xcodeproj | grep -qE "^[[:space:]]+${SCHEME}$" \
+            || { echo "схема $SCHEME не найдена в HermesMobile.xcodeproj"; exit 1; }
       - name: Resolve Swift packages
         script: |
           xcodebuild -resolvePackageDependencies \
@@ -53,25 +71,53 @@ workflows:
       - name: Build for device (no signing)
         script: |
           set -o pipefail
+          START=$SECONDS
           xcodebuild build \
             -project HermesMobile.xcodeproj \
             -scheme "$SCHEME" \
             -configuration "$CONFIG" \
-            -sdk iphoneos \
-            -derivedDataPath "$CM_BUILD_DIR/build" \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$CM_BUILD_DIR/DerivedData" \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            SWIFT_ENABLE_COMPILE_CACHE=YES \
+            CLANG_ENABLE_COMPILE_CACHE=YES \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             -quiet 2>&1 | tee "$CM_BUILD_DIR/xcodebuild.log"
+          echo "Build for device: $((SECONDS - START))s"
+      - name: Verify product
+        # Ловит «сборка прошла, но продукт не тот»: версия в Info.plist должна
+        # совпадать с VERSION, а расширение — иметь свой исполняемый файл.
+        script: |
+          set -e
+          APP_DIR="$CM_BUILD_DIR/DerivedData/Build/Products/$CONFIG-iphoneos"
+          APP=$(find "$APP_DIR" -maxdepth 1 -name "*.app" -type d | head -1)
+          [ -n "$APP" ] || { echo "не найден .app в $APP_DIR"; ls -la "$APP_DIR" || true; exit 1; }
+          echo "app: $APP"
+          VER=$(cat VERSION 2>/dev/null || echo "0.0.0")
+          APP_VER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          APP_BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
+          echo "VERSION=$VER  app=$APP_VER ($APP_BUILD)"
+          [ "$APP_VER" = "$VER" ] || { echo "версия в .app ($APP_VER) не равна VERSION ($VER)"; exit 1; }
+          if [ -d "$APP/PlugIns" ]; then
+            FOUND=0
+            for appex in "$APP/PlugIns"/*.appex; do
+              [ -d "$appex" ] || continue
+              FOUND=$((FOUND + 1))
+              BIN=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$appex/Info.plist")
+              [ -f "$appex/$BIN" ] || { echo "нет исполняемого файла в $appex"; exit 1; }
+              echo "extension: $(basename "$appex")"
+            done
+            echo "расширений: $FOUND"
+          else
+            echo "ВНИМАНИЕ: PlugIns отсутствует — расширение (виджет) не собралось"
+          fi
+          echo "APP_PATH=$APP" >> "$CM_ENV"
       - name: Package IPA
         script: |
           set -e
-          APP_DIR="$CM_BUILD_DIR/build/Build/Products/$CONFIG-iphoneos"
-          APP=$(find "$APP_DIR" -maxdepth 1 -name "*.app" | head -1)
-          if [ -z "$APP" ]; then
-            echo "не найден .app в $APP_DIR"; ls -la "$APP_DIR" || true; exit 1
-          fi
-          echo "app: $APP"
+          APP="$APP_PATH"
           VER=$(cat VERSION 2>/dev/null || echo "0.0.0")
           rm -rf Payload && mkdir Payload
           cp -R "$APP" Payload/
