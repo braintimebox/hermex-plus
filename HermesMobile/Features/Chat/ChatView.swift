@@ -278,7 +278,6 @@ struct ChatView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
-    @AppStorage(AppHaptics.streamingPulseIsEnabledKey) private var isStreamingPulseEnabled = false
     @AppStorage(StreamingSendBehavior.storageKey) private var streamingSendBehaviorRawValue = StreamingSendBehavior.steer.rawValue
     @AppStorage(ResponseCompletionNotifications.isEnabledKey) private var isResponseCompletionNotificationsEnabled = false
     @AppStorage(AgentRunLiveActivityPrivacy.showsResponseExcerptsKey) private var showsLiveActivityResponseExcerpts = false
@@ -948,11 +947,15 @@ struct ChatView: View {
             // The pulses are read inside this bridge's own body, so ChatView's body no
             // longer depends on them: one streaming tick re-evaluates an empty view
             // instead of the whole screen (composer and keyboard included).
+            //
+            // The streaming pulse is deliberately not wired: a tick every 0.32 s for
+            // the length of a long answer reads as a continuous buzz on the device
+            // and stops the reader from scrolling back. One haptic per completed
+            // answer (onCompletion) is the whole budget.
             .background(
                 ChatStreamPulseBridge(
                     stream: viewModel.stream,
-                    onCompletion: handleResponseCompletionSideEffects,
-                    onStreamingPulse: handleStreamingHapticPulse
+                    onCompletion: handleResponseCompletionSideEffects
                 )
             )
             .toolbar {
@@ -3592,11 +3595,6 @@ struct ChatView: View {
         suspendBottomAnchorForDisclosure()
     }
 
-    /// One tick per view-model bump; the view model already throttles and skips replay.
-    private func handleStreamingHapticPulse() {
-        ChatHaptics.streamingPulse(isEnabled: isHapticsEnabled && isStreamingPulseEnabled)
-    }
-
     private func suspendBottomAnchorForDisclosure() {
         disclosureSettleGeneration += 1
         let generation = disclosureSettleGeneration
@@ -4739,7 +4737,6 @@ private struct ChatDraftSyncModifier: ViewModifier {
 private struct ChatStreamPulseBridge: View {
     let stream: ChatStreamState
     let onCompletion: () -> Void
-    let onStreamingPulse: () -> Void
 
     var body: some View {
         Color.clear
@@ -4748,9 +4745,6 @@ private struct ChatStreamPulseBridge: View {
             .onChange(of: stream.responseCompletionHapticTrigger) { _, trigger in
                 guard trigger > 0 else { return }
                 onCompletion()
-            }
-            .onChange(of: stream.streamingHapticPulseTrigger) { _, _ in
-                onStreamingPulse()
             }
     }
 }

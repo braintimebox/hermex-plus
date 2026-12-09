@@ -547,9 +547,6 @@ final class ChatViewModel {
     }
     private(set) var hasOlderMessages = false
     private(set) var contextWindowSnapshot: ContextWindowSnapshot?
-    /// Bumps at most once per throttle interval while live (non-replay) assistant
-    /// text arrives; the view turns each bump into one streaming pulse haptic.
-    private var streamingHapticPulseThrottle = ChatHaptics.StreamingPulseThrottle()
     private(set) var responseCompletionNeedsTranscriptRefresh = false
     /// The same skills in the shape the chip tokenizer needs, kept beside the
     /// list so the transcript's `body` never rebuilds it. Always assigned
@@ -6070,12 +6067,8 @@ final class ChatViewModel {
         pendingAssistantTokenText += remainder
         pendingWordScanner.append(remainder)
         scheduleStreamingContentFlush()
-        // Replayed text is catch-up, not new work: reattaching to a running
-        // stream must not pulse for every token that already happened.
-        if !isActiveStreamReplayConnection,
-           streamingHapticPulseThrottle.shouldPulse(at: Date().timeIntervalSinceReferenceDate) {
-            stream.streamingHapticPulseTrigger += 1
-        }
+        // Old builds bumped a haptic trigger here on every throttled tick; the
+        // streaming pulse is gone, so the view no longer needs waking per chunk.
         return true
     }
 
@@ -6850,12 +6843,6 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     }
 
     func streamCoordinatorDidStartConnection(isReplay: Bool) {
-        // A fresh connection re-arms the pulse so a reply's first live token
-        // always ticks, even when the previous reply pulsed less than an interval
-        // ago. A replay continues the same reply, so its window carries over.
-        if !isReplay {
-            streamingHapticPulseThrottle.reset()
-        }
         activeStreamReplayMatchedPrefixLength = 0
         activeStreamReplayMatchedInterimLength = 0
         activeStreamReplayMatchedReasoningLength = 0
@@ -7951,10 +7938,6 @@ final class ChatStreamState {
     var liveToolCalls: [ToolCall] = []
     var liveReasoningText = ""
     var streamingScrollTrigger = 0
-    /// Bumped at most once per throttle interval while live assistant text arrives; the
-    /// pulse listener turns each bump into one haptic. Kept here with the other stream
-    /// pulses so no view that is not about streaming observes them.
-    var streamingHapticPulseTrigger = 0
     var cacheFirstReconcileScrollToken = 0
     var responseCompletionHapticTrigger = 0
     var responseCompletionNeedsTranscriptRefresh = false
